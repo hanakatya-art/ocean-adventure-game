@@ -1,0 +1,80 @@
+{
+  "Oak": {
+    "pattern": "Oak",
+    "roughness": 0.72,
+    "metallic": 0.0,
+    "twoSided": false
+  },
+  "Deck": {
+    "pattern": "Oak",
+    "roughness": 0.53,
+    "metallic": 0.0,
+    "twoSided": false
+  },
+  "Paint": {
+    "pattern": "Oak",
+    "roughness": 0.47,
+    "metallic": 0.03,
+    "twoSided": true
+  },
+  "Bronze": {
+    "pattern": "Metal",
+    "roughness": 0.55,
+    "metallic": 0.73,
+    "twoSided": false
+  },
+  "Canvas": {
+    "pattern": "Canvas",
+    "roughness": 0.9,
+    "metallic": 0,
+    "twoSided": true
+  },
+  "Hemp": {
+    "pattern": "Hemp",
+    "roughness": 0.91,
+    "metallic": 0,
+    "twoSided": false
+  },
+  "Cord": {
+    "pattern": "",
+    "roughness": 0.78,
+    "metallic": 0.0,
+    "twoSided": false
+  },
+  "Glass": {
+    "pattern": "",
+    "roughness": 0.22,
+    "metallic": 0.08,
+    "twoSided": false
+  },
+  "Basalt": {
+    "pattern": "Basalt",
+    "roughness": 0.82,
+    "metallic": 0.03,
+    "twoSided": false
+  },
+  "Beach": {
+    "pattern": "Beach",
+    "roughness": 0.92,
+    "metallic": 0,
+    "twoSided": false
+  },
+  "Bark": {
+    "pattern": "Oak",
+    "roughness": 0.84,
+    "metallic": 0,
+    "twoSided": false
+  },
+  "Canopy": {
+    "pattern": "",
+    "roughness": 0.72,
+    "metallic": 0.0,
+    "twoSided": true
+  },
+  "Leaves": {
+    "pattern": "",
+    "roughness": 0.81,
+    "metallic": 0.0,
+    "twoSided": true
+  }
+}

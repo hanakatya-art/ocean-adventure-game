@@ -1,0 +1,203 @@
+#include "DeckRig.h"
+using namespace FirstSea;
+#define LINK(name) extern "C" __attribute__((export_name(#name)))
+namespace
+{
+unsigned char chart[ChartBytes];
+Voyage world;
+DeckRig rig;
+float values[8192];
+int offset;
+const char *labels[128];
+int labelCount;
+void field(const char *label, double value)
+{
+    labels[labelCount++] = label;
+    values[offset++] = float(value);
+}
+void put(double x)
+{
+    values[offset++] = float(x);
+}
+void put(Vec v)
+{
+    put(v.x);
+    put(v.y);
+    put(v.z);
+}
+void put(Pose p)
+{
+    put(p.p);
+    put(p.yaw);
+    put(p.pitch);
+    put(p.roll);
+    put(p.scale);
+}
+} // namespace
+LINK(chartPtr) unsigned char *chartPtr()
+{
+    return chart;
+}
+LINK(start) void start()
+{
+    world.chart = chart;
+    world.reset();
+}
+LINK(advance)
+void advance(double dt, int held, int taps, int goal, double x, double y, double z, double a, double b,
+             double c, double waves, double wind, double cyclone, double current)
+{
+    world.wind = {waves, wind, cyclone, current};
+    world.advance(dt, held, taps, goal, {x, y, z}, {a, b, c});
+}
+LINK(atlas) const float *atlas()
+{
+    offset = 0;
+    put(SeaLimit);
+    put(SectorWidth);
+    for (int j = -OuterSector; j <= OuterSector; j++)
+        for (int i = -OuterSector; i <= OuterSector; i++)
+        {
+            auto q = IslandsAt({i * SectorWidth, j * SectorWidth});
+            put(q.p.x);
+            put(q.p.y);
+            put(q.yaw);
+            put(q.scale.x);
+        }
+    return values;
+}
+LINK(part) const char *part(int i)
+{
+    if (i < 0) return nullptr;
+    if (i < LimbCount) return Limbs[i];
+    i -= LimbCount;
+    if (i < GearCount) return Machinery[i];
+    i -= GearCount;
+    return i < RaiderCount ? RaiderParts[i] : nullptr;
+}
+LINK(buffer) float *buffer()
+{
+    return values;
+}
+LINK(label) const char *label(int i)
+{
+    return i >= 0 && i < labelCount ? labels[i] : nullptr;
+}
+LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
+{
+    rig.evaluate(world);
+    View camera = DeckView(world, mode, pan, tilt, zoom);
+    offset = labelCount = 0;
+    const auto &s = world.ship;
+    const auto &e = world.pirate;
+    const auto &c = world.crew;
+    int gun = c.manned >= FirstGun && c.manned < StationCount ? c.manned - FirstGun : -1;
+    Vec dots[AimCount];
+    int count = 0, impact = world.predict(dots, count);
+#define FIELD(k, x) field(#k, x)
+    FIELD(limbCount, LimbCount);
+    FIELD(gearCount, GearCount);
+    FIELD(raiderCount, RaiderCount);
+    FIELD(stationCount, StationCount);
+    FIELD(time, world.clock);
+    FIELD(spin, world.spin);
+    FIELD(windAngle, world.windAngle());
+    FIELD(speed, world.speed());
+    FIELD(wake, world.wakeSpeed());
+    FIELD(hp, s.health);
+    FIELD(flood, s.flooding);
+    FIELD(holes, s.holes);
+    FIELD(patches, s.patches);
+    FIELD(wounds, world.wounds());
+    FIELD(lost, s.lost());
+    FIELD(sink, s.sink);
+    FIELD(enemyHp, e.health);
+    FIELD(enemyHoles, e.holes);
+    FIELD(enemySink, e.sink);
+    FIELD(engaged, world.engaged);
+    FIELD(warning, world.warning);
+    FIELD(canvas, world.canvas);
+    FIELD(canvasGoal, world.canvasGoal);
+    FIELD(rudder, world.rudder);
+    FIELD(steerage, world.steerage());
+    FIELD(anchor, world.anchor);
+    FIELD(anchorGoal, world.anchorGoal);
+    FIELD(nearby, world.nearest());
+    FIELD(station, c.manned);
+    FIELD(goal, c.destination);
+    FIELD(tool, c.tool);
+    FIELD(scoped, c.scoped);
+    FIELD(airborne, c.airborne);
+    FIELD(sprint, c.sprint);
+    FIELD(moving, c.moving);
+    FIELD(swing, c.swing);
+    FIELD(powder, c.powder);
+    FIELD(effort, c.effort);
+    FIELD(patch, c.patch);
+    FIELD(progress, world.repairTime);
+    FIELD(resetTime, world.resetTime);
+    FIELD(notice, world.notice);
+    FIELD(serial, world.serial);
+    FIELD(flash, world.flash);
+    FIELD(enemyFlash, world.enemyFlash);
+    FIELD(aim, gun < 0 ? 0 : world.aim[gun] / Rad);
+    FIELD(elevation, gun < 0 ? 0 : world.elevation[gun] / Rad);
+    FIELD(reload, gun < 0 ? 0 : world.reload[gun]);
+    FIELD(impact, impact);
+    FIELD(dotCount, count);
+    FIELD(fov, camera.fov);
+    FIELD(minAspect, camera.minAspect);
+    FIELD(volleys, world.weaponEvents);
+    FIELD(enemyShots, world.enemyEvents);
+    FIELD(hits, world.hitEvents);
+    FIELD(splashes, world.waterEvents);
+    FIELD(swings, world.swings);
+    FIELD(pistolShots, world.pistolShots);
+    FIELD(hammerHits, world.hammerHits);
+    FIELD(practiceHits, world.practiceHits);
+#undef FIELD
+    put(s.pose);
+    put(e.pose);
+    put(rig.body);
+    put(IslandsAt(s.pose.p));
+    put(world.waveOrigin);
+    put(world.currentVelocity);
+    for (const auto &q : rig.limbs)
+        put(q);
+    for (const auto &q : rig.gear)
+        put(q);
+    for (const auto &q : rig.raider)
+        put(q);
+    put(camera.eye);
+    put(camera.focus);
+    put(world.muzzle);
+    put(world.enemyMuzzle);
+    for (int i = 0; i < StationCount; i++)
+        put(world.station(i).at);
+    for (int i = 0; i < count; i++)
+        put(dots[i]);
+    int n = offset;
+    put(0.);
+    for (const auto &shot : world.rounds)
+        if (shot.life > 0.)
+        {
+            ++values[n];
+            put(shot.p);
+            put(shot.velocity);
+            put(shot.hostile);
+        }
+    n = offset;
+    put(0.);
+    for (const auto &q : world.pieces)
+        if (q.life > 0.)
+        {
+            ++values[n];
+            put(q.p);
+            put(q.type);
+            put(q.angle);
+            put(q.size);
+            put(q.life);
+            put(q.duration);
+        }
+    return offset;
+}
