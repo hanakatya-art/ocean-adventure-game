@@ -1,0 +1,57 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { compile, sea } from "../tools/viewer/compile.mjs";
+import { voyage } from "../tools/viewer/game.js";
+const file = (f) => readFileSync(path.join(sea, f));
+const game = await voyage(compile(), file("Hazards.bin"));
+const clear = JSON.parse(file("Weather.json")).Clear;
+const view = { mode: 0, pan: 0, tilt: 0, zoom: 1 };
+const tick = (dt, held = 0, press = 0, goal = -1) =>
+  game.step(dt, held, press, goal, [0, 1, 0], [0, 0, 0], clear, view);
+let s = game.read(view);
+assert.equal(game.atlas.limit, 50000);
+assert.equal(game.atlas.islands.length, 625);
+let i = 0;
+for (const [name, n] of [
+  ["Bori", s.limbCount],
+  ["Windward", s.gearCount],
+  ["Corsair", s.raiderCount],
+]) {
+  const b = file("Models/" + name + ".glb");
+  const glb = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
+  const names = new Set(glb.nodes.map((node) => node.name));
+  for (const part of game.names.slice(i, i + n))
+    assert(names.has(part), name + "/" + part);
+  if (name !== "Bori")
+    for (let j = 0; j < 10; j++)
+      assert(names.has("Skin" + j) && names.has("Wreck" + j));
+  i += n;
+}
+assert.equal(tick(0.25, 129, 1).sprint > 0, true);
+s = tick(0.4, 0, 16);
+assert.equal(s.airborne, 1);
+assert(s.body[2] > 2.85);
+tick(0.5);
+assert.equal(tick(0.1, 0, 1024 | 8192).swings, 1);
+assert.equal(tick(0.1, 0, 2048 | 8192).pistolShots, 1);
+assert(tick(0.1, 0, 4096).fov < 12);
+for (let i = 0; i < 3; i++) s = tick(0.5, 512);
+assert.equal(s.tool, 0);
+assert.equal(s.hp, 100);
+s = tick(0.2, 0, 0, 4);
+for (let i = 0; i < 10 && s.station < 0; i++) s = tick(0.25);
+assert.equal(s.station, 4);
+assert.equal(s.impact, 4);
+s = tick(0.05, 0, 16);
+assert.equal(s.shots.length, 1);
+for (let i = 0; i < 15 && !s.wounds; i++) s = tick(0.5);
+assert.equal(s.enemyHp, 64);
+assert.equal(s.hp, 76);
+s = tick(0.1, 0, 64);
+for (let i = 0; i < 36 && s.wounds; i++) s = tick(0.25);
+assert.equal(s.hp, 99);
+assert.equal(s.hammerHits, 3);
+assert.equal(s.wounds, 0);
+assert(s.patches);
+console.log("WebAssembly, atlas, animated nodes, crew, combat, repairs OK");

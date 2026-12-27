@@ -146,11 +146,11 @@ void DeckRig::carpenter(const Voyage &v)
     Grip(limbs[8], limbs[2], limbs[0], 1., board.global({-.181, .33, .058}), brace);
     // Solve backwards from the mallet's striking face to the palm.
     const Vec contact = centre + Vec{-.094, -.33, .125} - Vec{.145, 0, .26};
-    const Vec windup{.244, -.504, 1.027};
+    const Vec windup{.314, -.53, 1.006};
     Grip(limbs[9], limbs[3], limbs[0], -1., windup + (contact - windup) * hit, ready);
     if (ready > 0.)
-        limbs[MalletNode] = {limbs[3].global({.136, -.397, .526}), -.27 * (1. - hit), 1.18 * (1. - hit),
-                             .28 * (1. - hit)};
+        limbs[MalletNode] = {limbs[3].global({.136, -.397, .526}), .29 * (1. - hit), .65 * (1. - hit),
+                             .72 * (1. - hit)};
     if (t > .059 && t < .941) limbs[StageNode] = {};
     for (int i = 0; i < 2; ++i)
     {
@@ -299,11 +299,17 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
         Vec shoulder = eye - flat.left() * .76 - ray * (2.11 * zoom);
         return {shoulder, shoulder + ray * 12., 48., .87};
     }
-    if (close && c.manned == Patch)
+    if (close && c.tool == Cutlass)
+    {
+        // Look over the sword arm; keep the camera heading aligned with the blade.
+        centre = c.foot - Forward(std::atan2(2.83, 4.15) + azimuth).left() * .58 + Vec{0, 0, .96};
+        offset = {-3.6, -2.455, 2.98};
+    }
+    else if (close && c.manned == Patch)
     {
         Pose mount = PatchMount(c.patch);
-        centre = c.foot + mount.vector({.29, 0, .96});
-        offset = mount.vector({-2.16, -2.33, 1.08});
+        centre = c.foot + mount.vector({.188, -.12, .87});
+        offset = mount.vector({-1.38, -3.15, 1.15});
         fov = 47.;
         minAspect = 1.23;
     }

@@ -236,8 +236,10 @@ Pose IslandsAt(Vec world)
         state ^= state << 5;
         return double(state >> 8) / 16777216.;
     };
-    sample();
-    Vec centre{east * SectorWidth + (sample() - .5) * 1260, north * SectorWidth + (sample() - .5) * 1260};
+    // Disperse the adjacent integer seeds before sampling the two coast offsets.
+    for (int i = 0; i < 4; ++i)
+        sample();
+    Vec centre{east * SectorWidth + (sample() - .5) * 1730, north * SectorWidth + (sample() - .5) * 1730};
     const double scale = .78 + .57 * sample();
     return {centre, 2 * Pi * sample(), 0, 0, {scale, scale, scale}};
 }
