@@ -1,0 +1,6 @@
+{
+"Clear":{"waves":0.64,"clouds":0.12,"rain":0,"snow":0,"cyclone":0,"wind":6,"current":0.12,"fog":0.0017},
+"Storm":{"waves":2.0,"clouds":0.92,"rain":0.72,"snow":0,"cyclone":0,"wind":20,"current":0.64,"fog":0.008},
+"Snow":{"waves":1.02,"clouds":0.74,"rain":0,"snow":1,"cyclone":0,"wind":9,"current":0.24,"fog":0.0105},
+"Typhoon":{"waves":3.35,"clouds":1,"rain":1,"snow":0,"cyclone":1,"wind":38,"current":1.08,"fog":0.0145}
+}
