@@ -1,0 +1,406 @@
+import { icon } from "./icons.js";
+import { route, degrees, bearing, range } from "./chart.js";
+
+const places = [
+  "조타륜",
+  "돛줄",
+  "닻",
+  "좌현 후미포",
+  "좌현 중앙포",
+  "좌현 선수포",
+  "우현 후미포",
+  "우현 중앙포",
+  "우현 선수포",
+  "선체 수리",
+];
+const notices = [
+  "",
+  "조금 더 가까이 다가가세요",
+  "닻을 내립니다",
+  "닻을 올립니다",
+  "포탄 발사",
+  "재장전 중",
+  "해적선 명중",
+  "해적선 격침",
+  "암초와 충돌했습니다",
+  "선체 피격",
+  "판자를 덧대고 수리했습니다",
+  "수리할 곳이 없습니다",
+  "배가 침몰했습니다",
+  "해역 경계에 도착했습니다",
+  "장비를 사용 중입니다",
+  "이동할 공간이 없습니다",
+  "해적선과 충돌했습니다",
+  "과녁 명중",
+  "권총 발사",
+];
+const viewNames = [
+  "갑판",
+  "추적",
+  "범선",
+  "종바위섬",
+  "초승달섬",
+  "송곳바위",
+  "조감도",
+  "선체",
+  "석양",
+];
+const weatherNames = ["맑음", "폭풍우", "눈", "태풍"];
+const weatherIcons = ["sun", "rain", "snow", "typhoon"];
+const dock = [
+  ["5", "wheel", "조타륜"],
+  ["6", "sail", "돛"],
+  ["7", "anchor", "닻"],
+  ["8", "port", "좌현포"],
+  ["9", "starboard", "우현포"],
+  ["F", "hammer", "수리"],
+];
+const items = [
+  ["Z", "sword", "검"],
+  ["X", "pistol", "권총"],
+  ["G", "scope", "망원경"],
+  ["M", "map", "해도"],
+];
+const key = (k) => "<kbd>" + k + "</kbd>";
+const slot = ([k, i, label]) =>
+  '<button data-key="' +
+  k +
+  '" aria-label="' +
+  label +
+  " " +
+  k +
+  '">' +
+  icon(i) +
+  "<span>" +
+  label +
+  "</span>" +
+  key(k) +
+  "</button>";
+const pressed = (el, value) => el.setAttribute("aria-pressed", String(value));
+function put(el, str) {
+  if (el.textContent !== str) el.textContent = str;
+}
+const percent = (x) => Math.round(x * 100) + "%";
+function heading(angle) {
+  const i = Math.round(bearing(angle) / 45) % 8;
+  return ["북", "북동", "동", "남동", "남", "남서", "서", "북서"][i];
+}
+function context(s, opt) {
+  const action = (k, text, code = k) =>
+    '<button data-key="' +
+    code +
+    '" class="' +
+    (k === "E" || k === "Q" ? "" : "primary") +
+    '">' +
+    key(k) +
+    " " +
+    text +
+    "</button>";
+  const cancel = action("E", "놓기");
+  if (s.goal >= 0)
+    return [places[s.goal] + " 쪽으로 이동 중", action("E", "멈추기")];
+  if (s.station === 0) {
+    const rudder = Math.round(Math.abs(s.rudder) * 35);
+    const side = (v) => (v > 0 ? "좌현" : "우현");
+    const direction = rudder ? side(s.rudder) + " " + rudder + "°" : "중앙";
+    const turn = Math.abs(s.turn);
+    const way =
+      s.anchor > 0
+        ? "닻을 먼저 올리세요"
+        : !s.canvas
+          ? "돛을 펼치세요"
+          : s.steerage < 0.01
+            ? "전진 속도 부족"
+            : turn > 0.02
+              ? side(s.turn) + " 선회 " + turn.toFixed(1) + "°/초"
+              : "직진";
+    return [
+      "A D 조타 / " + direction + " · " + way,
+      action("Space", "키 중앙") + cancel,
+    ];
+  }
+  if (s.station === 1)
+    return [
+      "돛　" + percent(s.canvas) + "　·　W 펼치기　S 접기",
+      action("Space", s.canvasGoal > 0.5 ? "접기" : "펼치기") + cancel,
+    ];
+  if (s.station === 2)
+    return [s.anchorGoal ? "닻 내리는 중" : "닻 올리는 중", cancel];
+  if (s.station === 9)
+    return [
+      (s.progress < 0.215
+        ? "작업 발판 이동"
+        : s.progress < 0.365
+          ? "판자 덧대기"
+          : s.progress < 0.765
+            ? "못 박기"
+            : "갑판 복귀") +
+        "　·　" +
+        percent(s.progress),
+      action("E", "중단"),
+    ];
+  if (s.station >= 3) {
+    const text =
+      places[s.station] +
+      "　·　A D 좌우 " +
+      s.aim.toFixed(1) +
+      "°　W S 높이 " +
+      s.elevation.toFixed(1) +
+      "°";
+    return [
+      text,
+      action(
+        "Space",
+        s.reload > 0 ? "재장전 " + s.reload.toFixed(1) + "초" : "발사",
+      ) + cancel,
+    ];
+  }
+  const touch =
+    (opt.touch || innerWidth <= 900) && !s.scoped
+      ? action("Space", "점프")
+      : "";
+  const use = s.nearby >= 0 ? action("E", places[s.nearby]) : "";
+  if (s.tool) {
+    const label =
+      s.tool === 1
+        ? "베기"
+        : s.tool === 2
+          ? s.powder > 0
+            ? "재장전 " + s.powder.toFixed(1) + "초"
+            : "발사"
+          : s.scoped
+            ? "내리기"
+            : "들기";
+    return [
+      s.scoped
+        ? "망원경　·　" + (4.5 / opt.zoom).toFixed(1) + "배"
+        : s.tool === 2
+          ? "부싯돌 권총　·　클릭으로 발사"
+          : s.tool === 1
+            ? "선원용 검　·　클릭으로 베기"
+            : "망원경",
+      action("J", label) + action("Q", "넣기") + use + touch,
+    ];
+  }
+  return ["", use + touch];
+}
+
+function stationMarkers(els, scene) {
+  const markers = Array.from({ length: 9 }, (_, i) => {
+    const b = document.createElement("button");
+    b.className = "beacon";
+    b.dataset.key = "station" + i;
+    b.innerHTML = icon(dock[i < 3 ? i : i < 6 ? 3 : 4][1]);
+    b.title = places[i] + "까지 이동";
+    b.setAttribute("aria-label", b.title);
+    els.markers.appendChild(b);
+    return b;
+  });
+  return (s, opt) => {
+    const visible = [];
+    for (const button of markers) button.hidden = true;
+    if (
+      opt.mode !== 0 ||
+      s.station !== -1 ||
+      s.goal >= 0 ||
+      s.lost ||
+      s.tool ||
+      s.airborne ||
+      opt.menu
+    )
+      return;
+    // Show at most four beacons, prioritising the station E will actually use.
+    for (let k = 0; k < markers.length && visible.length < 4; k++) {
+      const i = k === 0 && s.nearby >= 0 ? s.nearby : k === s.nearby ? 0 : k;
+      const [a, b, c] = s.stations[i];
+      if (Math.hypot(a - s.body[0], b - s.body[1], c - s.body[2]) > 5.35)
+        continue;
+      const pos = scene.stationPoint(s, i);
+      if (!pos) continue;
+      const [x, y] = pos;
+      if (
+        x < 22 ||
+        x > innerWidth - 24 ||
+        y < 76 ||
+        y > innerHeight - 112 ||
+        (x < 255 && y < 208) ||
+        (x > innerWidth - 106 && Math.abs(y - innerHeight / 2) < 168) ||
+        (Math.abs(x - innerWidth * 0.48) < innerHeight * 0.145 &&
+          Math.abs(y - innerHeight * 0.49) < innerHeight * 0.215) ||
+        visible.some(([px, py]) => Math.hypot(px - x, py - y) < 54)
+      )
+        continue;
+      const marker = markers[i];
+      marker.style.left = x + "px";
+      marker.style.top = y + "px";
+      pressed(marker, i === s.nearby);
+      marker.hidden = false;
+      visible.push(pos);
+    }
+  };
+}
+
+export function hud(opt, scene) {
+  const root = document.getElementById("interface");
+  const els = Object.fromEntries(
+    Array.from(root.querySelectorAll("[id]"), (e) => [e.id, e]),
+  );
+  els.deck.innerHTML = dock.map(slot).join("");
+  els.equipment.innerHTML = items.map(slot).join("");
+  els.pad.innerHTML =
+    ["W", "A", "S", "D"]
+      .map(
+        (k, i) =>
+          '<button data-hold="' +
+          k +
+          '" aria-label="' +
+          ["앞으로", "왼쪽", "뒤로", "오른쪽"][i] +
+          '"><svg viewBox="0 0 24 24" style="transform:rotate(' +
+          [180, 90, 0, -90][i] +
+          'deg)"><use href="#down"/></svg></button>',
+      )
+      .join("") + '<button id="run" data-key="sprint">달리기</button>';
+  const run = els.pad.querySelector("#run");
+  els.views.innerHTML = viewNames
+    .map((name, i) => '<button data-key="view' + i + '">' + name + "</button>")
+    .join("");
+  els.weather.innerHTML = weatherNames
+    .map(
+      (name, i) =>
+        '<button data-key="' +
+        (i + 1) +
+        '">' +
+        icon(weatherIcons[i]) +
+        name +
+        "</button>",
+    )
+    .join("");
+  const markers = stationMarkers(els, scene);
+  const select = (row, index) =>
+    Array.from(row.children).forEach((b, i) => pressed(b, index === i));
+  const quality = root.querySelectorAll(".quality button");
+  const cardinal = (angle) => heading(angle) + " " + degrees(angle);
+  let buttons = "";
+  function update(s) {
+    const hidden = opt.hidden && !opt.paused && !s.lost;
+    els.ui.hidden = hidden;
+    els.show.hidden = !hidden || opt.map;
+    els.atlas.hidden = !opt.map;
+    els.help.hidden = !opt.paused;
+    els.defeat.hidden = !s.lost || opt.paused || opt.map;
+    if (hidden || opt.map) return;
+    els.weatherPanel.hidden = opt.menu !== "weather";
+    els.cameraPanel.hidden = opt.menu !== "views";
+    els.skyBtn.setAttribute("aria-expanded", String(!els.weatherPanel.hidden));
+    els.camBtn.setAttribute("aria-expanded", String(!els.cameraPanel.hidden));
+    if (opt.paused) {
+      put(els.sound, opt.audio ? "효과음 켬" : "효과음 끔");
+      pressed(els.sound, opt.audio);
+      quality.forEach((b, i) => pressed(b, opt.quality === i));
+      return;
+    }
+    els.lens.hidden = !(s.scoped && opt.mode === 0);
+    els.reticle.hidden = !((s.scoped || s.tool === 2) && opt.mode === 0);
+    els.ui.classList.toggle("looking", !els.lens.hidden);
+    // Heading is north-clockwise. Simulation angles are east-counterclockwise.
+    put(els.heading, cardinal(s.ship[3]));
+    els.needle.style.transform = "rotate(" + (s.ship[3] - s.windAngle) + "rad)";
+    put(els.speed, Math.round(opt.climate.wind) + " m/s");
+    put(els.currentBearing, cardinal(Math.atan2(s.current[1], s.current[0])));
+    put(
+      els.currentSpeed,
+      (Math.hypot(s.current[0], s.current[1]) * 1.94384).toFixed(1) + " kn",
+    );
+    put(els.hp, String(Math.ceil(s.hp)));
+    els.life.style.width = s.hp + "%";
+    els.life.style.background = s.hp < 45 ? "#f2765b" : "";
+    put(els.leak, Math.ceil(s.flood * 100) + "%");
+    put(
+      els.holes,
+      s.wounds
+        ? "파손 " + s.wounds + "곳"
+        : s.hp >= 100
+          ? "선체 정상"
+          : "누수 없음",
+    );
+    put(els.knots, (s.speed * 1.94384).toFixed(1));
+    put(els.spread, percent(s.canvas));
+    put(
+      els.anchored,
+      s.anchor === 0 ? "올림" : s.anchor === 1 ? "정박" : "작동 중",
+    );
+    els.hit.style.opacity = opt.reduced ? 0 : Math.min(0.95, s.shock);
+    const destination = route(s, opt.mark);
+    els.goal.hidden = !destination;
+    if (destination)
+      put(
+        els.goal,
+        "목적지　" +
+          degrees(destination.angle) +
+          " · " +
+          range(destination.distance),
+      );
+    put(els.viewName, viewNames[opt.mode]);
+    select(els.views, opt.mode);
+    select(els.weather, opt.weather);
+    const night = opt.minutes < 360 || opt.minutes >= 1080;
+    els.skyIcon.setAttribute(
+      "href",
+      "#" + (night && !opt.weather ? "moon" : weatherIcons[opt.weather]),
+    );
+    const clock = [opt.minutes / 60, opt.minutes % 60]
+      .map((x) => String(Math.floor(x)).padStart(2, "0"))
+      .join(":");
+    put(els.clock, clock);
+    els.time.value = Math.floor(opt.minutes);
+    els.time.setAttribute("aria-valuetext", clock);
+    pressed(els.cycle, opt.cycle);
+    put(els.cycle, opt.cycle ? "정지" : "재생");
+    put(
+      els.lightning,
+      opt.reduced ? "번개와 피격 섬광 켜기" : "번개와 피격 섬광 끄기",
+    );
+    const on = s.goal >= 0 ? s.goal : s.station;
+    select(els.deck, on < 3 ? on : on < 6 ? 3 : on < 9 ? 4 : 5);
+    els.deck.lastElementChild.dataset.alarm = String(!!s.wounds && on !== 9);
+    select(els.equipment, s.tool - 1);
+    pressed(run, opt.run);
+    put(run, opt.run ? "걷기" : "달리기");
+    const [status, html] = context(s, opt);
+    els.readout.hidden = !status;
+    put(els.readout, status);
+    if (buttons !== html) {
+      buttons = html;
+      els.actions.innerHTML = html;
+    }
+    const alert = s.warning > 0 && !s.lost;
+    els.warning.hidden = !alert;
+    if (alert)
+      put(els.warning, "해적선 포격 임박 · " + s.warning.toFixed(1) + "초");
+    let message = notices[s.notice] || "";
+    if (s.resetTime > 0.14)
+      message = "다시 출항　" + percent(s.resetTime / 1.25);
+    else if ([8, 9, 16].includes(s.notice) && s.damage > 0)
+      message +=
+        " · 피해 " + Math.round(s.damage) + (s.wounds ? "　F 수리" : "");
+    els.report.hidden = !message || alert || s.lost;
+    put(els.report, message);
+    const distance = Math.hypot(s.ship[0] - s.enemy[0], s.ship[1] - s.enemy[1]);
+    els.enemyTag.hidden =
+      !(
+        s.engaged ||
+        (s.station >= 3 && s.station < 9) ||
+        s.tool === 2 ||
+        s.scoped
+      ) ||
+      s.enemyHp <= 0 ||
+      distance > 160 ||
+      !!opt.menu;
+    if (!els.enemyTag.hidden) {
+      put(els.distance, Math.round(distance) + " m");
+      els.foe.style.width = s.enemyHp + "%";
+    }
+    markers(s, opt);
+  }
+  return { els, update };
+}

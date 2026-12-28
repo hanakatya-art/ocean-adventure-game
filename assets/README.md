@@ -1,0 +1,15 @@
+# 에셋 출처
+
+0.7은 이 프로젝트에서 제작하고 사용자가 보관한 `Bori-Play-0.5.zip`의 모델, 재질, 해저 지형과 화면 효과를 사용한다. 원본에 포함된 브라우저용 모델에서 공용 이미지를 제 위치에 복원했다. 0.6의 별도 모델 생성 코드와 결과물은 [0.6 브랜치](https://github.com/hanakatya-art/ocean-adventure-game/tree/feature/voyage-0.6/assets/Originals)에 남아 있다.
+
+| 게임에 쓰는 파일 | 출처와 용도 |
+| --- | --- |
+| [Bori.glb](../Content/FirstSea/Models/Bori.glb), [Windward.glb](../Content/FirstSea/Models/Windward.glb), [Corsair.glb](../Content/FirstSea/Models/Corsair.glb) | 0.5 보리, 윈드워드호와 해적선, 포와 수레, 파손 부위 |
+| [섬과 암초](../Content/FirstSea/Models/), [Hazards.bin](../Content/FirstSea/Hazards.bin), [재질과 수심 이미지](../Content/FirstSea/Maps/) | 0.5 해역, 해도와 충돌 판정, 목재, 금속, 직물, 지형과 물결 |
+| [Equipment.glb](../Content/FirstSea/Models/Equipment.glb) | [장비 생성 코드](Originals/equipment.py)와 [모델 작성 코드](Originals/geometry.py)로 제작한 검, 권총, 망원경, 표적, 망치, 판자와 발판 |
+| [화면 효과](../tools/viewer/) | 0.5의 하늘, 파도, 젖은 표면, 반사와 석양 효과를 100km 해역에 적용 |
+| [브라우저 효과음](../tools/viewer/sound.js) | 충돌, 망치질과 발사음을 실행 중 합성 |
+
+[원본 복원 코드](Originals/restore.py)는 압축 파일의 SHA-256 검증값 `421a511353e287756de55d542e30574f2ed4a63a695ca1d262a21a63ddb223cf`를 확인하고 게임을 실행하지 않고 데이터를 읽는다. 저장소에 복원본이 있으므로 실행할 때 원본 압축 파일이 필요하지 않다.
+
+브라우저판은 Three.js를 사용한다. MIT 라이선스의 저작권 고지와 이용 조건을 HTML 안에 포함한다.

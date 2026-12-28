@@ -1,0 +1,242 @@
+#pragma once
+#include <cmath>
+
+// Shared by Unreal and the standalone browser build. Metres, seconds and radians.
+// X east (bow), Y north (port), Z up.
+namespace FirstSea
+{
+constexpr double Pi = 3.14159265358979323846, Rad = Pi / 180., FixedDt = 1. / 60.;
+constexpr double SeaLimit = 50000., SectorWidth = 4000.;
+constexpr int OuterSector = 12, ChartSize = 1024, ChartBytes = 2 * ChartSize * ChartSize, ZoneCount = 10;
+static_assert((OuterSector + .5) * SectorWidth == SeaLimit);
+constexpr int ShotCount = 12, ParticleCount = 256, AimCount = 48, StationCount = 9;
+constexpr double UseRadius = .60, TraverseLimit = 55. * Rad, TraverseRate = 6. * Rad,
+                 ElevationRate = 10. * Rad;
+constexpr double Gravity = 9.81, BallSpeed = 38., SwingSeconds = .57, PistolSeconds = 2.4,
+                 RepairSeconds = 4.2;
+struct Vec
+{
+    double x = 0, y = 0, z = 0;
+    Vec operator+(Vec b) const { return {x + b.x, y + b.y, z + b.z}; }
+    Vec operator-(Vec b) const { return {x - b.x, y - b.y, z - b.z}; }
+    Vec operator*(double s) const { return {x * s, y * s, z * s}; }
+    Vec operator/(double s) const { return *this * (1. / s); }
+    double dot(Vec b) const { return x * b.x + y * b.y + z * b.z; }
+    double length() const { return std::sqrt(dot(*this)); }
+    Vec flat() const { return {x, y, 0}; }
+    Vec left() const { return {-y, x, 0}; }
+    Vec unit() const
+    {
+        double l = length();
+        return l > 1.e-8 ? *this / l : Vec{1, 0, 0};
+    }
+};
+struct Pose
+{
+    Vec p;
+    double yaw = 0, pitch = 0, roll = 0;
+    Vec scale{1, 1, 1};
+    Vec vector(Vec v) const;
+    Vec global(Vec local) const { return p + vector(local); }
+    Vec local(Vec world) const;
+};
+struct Station
+{
+    Vec at;
+    double facing = 0;
+};
+enum Place
+{
+    Walk = -1,
+    Wheel = 0,
+    Sheets = 1,
+    Capstan = 2,
+    FirstGun = 3,
+    Patch = 9
+};
+enum Button
+{
+    Up = 1,
+    Down = 2,
+    Left = 4,
+    Right = 8,
+    Act = 16,
+    Use = 32,
+    Repair = 64,
+    Run = 128,
+    Release = 256,
+    Restart = 512,
+    EquipBlade = 1024,
+    EquipPistol = 2048,
+    EquipGlass = 4096,
+    Strike = 8192
+};
+enum Tool
+{
+    EmptyHands,
+    Cutlass,
+    Flintlock,
+    Spyglass
+};
+enum Contact
+{
+    Miss,
+    Sea,
+    Coast,
+    Us,
+    Them,
+    Practice
+};
+enum Notice
+{
+    Quiet,
+    NeedStation,
+    AnchorDown,
+    AnchorUp,
+    GunFired,
+    Reloading,
+    PirateHit,
+    PirateLost,
+    Grounded,
+    Struck,
+    Patched,
+    Dry,
+    Lost,
+    Edge,
+    Busy,
+    NoWay,
+    ShipContact,
+    TargetHit,
+    PistolFired
+};
+enum ParticleKind
+{
+    Gone,
+    Chip,
+    Foam,
+    Smoke,
+    Spark,
+    Ember
+};
+double Clamp(double v, double low, double high);
+double Ease(double a, double b, double x);
+Vec Forward(double angle);
+double Deck(double x, double y);
+double Beam(double x);
+Station Spot(int place);
+Vec GunPivot(int g);
+Vec PatchSpot(int zone);
+Pose PatchMount(int zone);
+Pose PracticeTarget();
+Pose IslandsAt(Vec world);
+Vec IslandPoint(const Pose &group, Vec local);
+double HammerBeat(double t);
+bool Walkable(Vec p);
+
+struct Actor
+{
+    Pose pose{};
+    Vec velocity;
+    double turn = 0, health = 100, flooding = 0, sink = 0, pitch = 0, roll = 0, pitchRate = 0, rollRate = 0,
+           shudder = 0;
+    int holes = 0, lastWound = -1, patches = 0;
+    bool broken(int i) const { return (holes & (1 << i)) != 0; }
+    bool lost() const { return health <= 0 || flooding >= 1; }
+};
+struct Round
+{
+    Vec p, velocity;
+    double life = 0;
+    bool hostile = false;
+};
+struct Particle
+{
+    Vec p, velocity;
+    double life = 0, duration = 0, size = 0, angle = 0, tumble = 0;
+    int type = Gone;
+};
+struct Sailor
+{
+    Vec foot{-2.10, 0, 2.04}, momentum;
+    double facing = -2.64, gait = 0, moving = 0, work = 0, timer = 0, pushPhase = 0, effort = 0;
+    double sprint = 0, vertical = 0, landing = 0, swing = 0, powder = 0, aimPitch = 0;
+    bool airborne = false, bladeHit = false, scoped = false;
+    Tool tool = EmptyHands;
+    int manned = Walk, destination = Walk, patch = -1;
+};
+struct Climate
+{
+    double waves = .64, wind = 6, cyclone = 0, current = .12;
+};
+class Voyage
+{
+  public:
+    const unsigned char *chart = nullptr;
+    Actor ship, pirate;
+    Sailor crew;
+    Climate wind;
+    Vec currentVelocity, waveOrigin;
+    double clock = 0, spin = 0, canvas = 0, canvasGoal = 0, rudder = 0, anchor = 0, anchorGoal = 0, drive = 0;
+    double reload[6]{}, aim[6]{}, elevation[6]{};
+    double warning = 0, enemyReload = 0, enemyYaw = 0, enemyPitch = 0, flash = 0, enemyFlash = 0;
+    int gun = -1, notice = Quiet, serial = 0, lastImpact = Miss, lastZone = -1;
+    double messageTime = 0, lastDamage = 0, repairTime = 0, resetTime = 0, targetKick = 0;
+    bool engaged = false;
+    Vec lastPoint, locked, muzzle, enemyMuzzle;
+    Round rounds[ShotCount]{};
+    Particle pieces[ParticleCount]{};
+    int weaponEvents = 0, hitEvents = 0, waterEvents = 0, enemyEvents = 0, swings = 0, pistolShots = 0,
+        hammerHits = 0, practiceHits = 0;
+    void reset();
+    void advance(double dt, int held, int pressed, int destination = Walk, Vec viewForward = {},
+                 Vec viewEye = {});
+    Station station(int place) const;
+    int nearest() const;
+    int wounds() const;
+    double speed() const { return ship.velocity.flat().length(); }
+    double headway() const;
+    double wakeSpeed() const { return Clamp(headway(), 0., speed()); }
+    double steerage() const;
+    double distance(Vec p, int channel = 0) const;
+    double surface(Vec p, double future = 0) const;
+    double windAngle() const { return spin - .52; }
+    Round shot(int index) const;
+    int predict(Vec *dots, int &count) const;
+    Vec target() const;
+    Pose carriagePose(int index, bool enemy = false) const;
+    Pose gunPose(int index, bool enemy = false) const;
+    Pose handTool() const;
+    double kick(int index) const { return index == gun ? recoil : 0.; }
+
+  private:
+    double accumulator = 0, ramTimer = 0, boundaryTimer = 0, recoil = 0;
+    unsigned seed = 1341;
+    bool resetHeld = false;
+    int taps = 0, approachKeys = 0, spare = 0, routeLength = 0, routeIndex = 0;
+    Vec route[140]{};
+    void step(int held, Vec viewForward);
+    bool plan(Vec destination);
+    void command(int destination);
+    void input(int held, int pressed, int destination, Vec viewForward, Vec viewEye);
+    void walk(int held, Vec viewForward);
+    void aimGun(double horizontal, double vertical);
+    void mend();
+    void wield(int pressed, Vec viewForward, Vec viewEye);
+    void swingBlade();
+    int toolTrace(Vec from, Vec to, Vec &point) const;
+    void toolHit(int hit, Vec point, double harm);
+    void sail();
+    void resolveContacts();
+    void floatActor(Actor &hull);
+    void damage(Actor &hull, Vec at, double amount, bool ram);
+    void volley();
+    void launch(Round r);
+    int trace(Round &r, double dt, double future = 0) const;
+    void fight();
+    void particle(int type, Vec pos, Vec velocity, double size, double life);
+    void burst(int type, Vec at, Vec direction, int count);
+    void effects();
+    void notify(int n, double seconds = 2.5);
+    double random();
+};
+} // namespace FirstSea

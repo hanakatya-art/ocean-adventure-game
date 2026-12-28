@@ -1,0 +1,241 @@
+#include "../Source/OceanAdventure/DeckRig.h"
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+using namespace FirstSea;
+namespace
+{
+unsigned char terrain[ChartBytes];
+bool loaded = false;
+Voyage fresh()
+{
+    Voyage v;
+    v.chart = loaded ? terrain : nullptr;
+    v.reset();
+    return v;
+}
+void wait(Voyage &v, int frames, int keys = 0, Vec view = {})
+{
+    for (int i = 0; i < frames; ++i)
+        v.advance(FixedDt, keys, 0, Walk, view);
+}
+void use(Voyage &v, int place)
+{
+    v.advance(0., 0, 0, place);
+    for (int i = 0; i < 500 && v.crew.destination != Walk; ++i)
+        wait(v, 1);
+    assert(v.crew.manned == place);
+}
+void crewTest()
+{
+    auto v = fresh();
+    v.crew.foot = {-7.1, -1., Deck(-7.1, -1.)};
+    auto walking = v;
+    wait(walking, 12, Up);
+    wait(v, 12, Up | Run);
+    assert(v.crew.foot.x > walking.crew.foot.x + .3);
+    double before = v.crew.foot.z;
+    v.advance(.4, 0, Act);
+    assert(v.crew.airborne && v.crew.foot.z > before + .85 && v.nearest() == Walk);
+    v.advance(.5, 0, Act, Wheel);
+    assert(!v.crew.airborne && v.crew.manned == Walk);
+    assert(v.crew.foot.z == Deck(v.crew.foot.x, v.crew.foot.y));
+    v.reset();
+    v.advance(.2, Up, Up, Walk, {0, 1});
+    assert(v.nearest() == Sheets);
+    v.reset();
+    v.wind = {0, 0, 0, 0};
+    wait(v, 2);
+    const Vec stand = PracticeTarget().p;
+    v.crew.foot = {stand.x, stand.y + 1.35, Deck(stand.x, stand.y + 1.35)};
+    assert(Walkable(v.crew.foot));
+    v.advance(.47, 0, EquipBlade | Strike, Walk, {0, -1});
+    assert(v.swings == 1 && v.practiceHits == 1 && !v.ship.holes);
+    v.advance(.05, 0, EquipPistol | Strike, Walk, {0, -1, .27});
+    assert(v.pistolShots == 1 && v.practiceHits == 2);
+    v.advance(.15, 0, Strike, Walk, {0, -1, .27});
+    assert(v.pistolShots == 1);
+    v.advance(.1, 0, EquipGlass);
+    assert(v.crew.scoped && DeckView(v, 0, 0, 0, 1.).fov < 12.);
+    v.advance(.1, 0, Strike);
+    assert(!v.crew.scoped && v.crew.tool == Spyglass);
+    v.advance(.1, 0, Release);
+    wait(v, 150);
+    v.advance(.1, 0, EquipPistol | Strike, Walk, {0, 1, -.04});
+    assert(v.pirate.health == 92 && v.engaged);
+    use(v, FirstGun);
+    assert(v.crew.tool == EmptyHands);
+    std::puts("Sprint, jump, target, cutlass, flintlock, spyglass OK");
+}
+// Keep the deck controls independent of the ship heading, camera pitch and
+// distance from the world origin when the older artwork is brought back.
+void controls()
+{
+    for (double yaw : {0., 1.2})
+    {
+        auto v = fresh();
+        v.ship.pose.p = {48000., -40000.};
+        v.ship.pose.yaw = yaw;
+        const Vec start{-7., -.92, Deck(-7., -.92)};
+        const Vec ray = Forward(yaw + Pi / 2.) + Vec{0., 0., -.79};
+        v.crew.foot = start;
+        wait(v, 5, Up | Run, ray);
+        assert(v.crew.foot.y > start.y + .29 && std::abs(v.crew.foot.x - start.x) < .001);
+    }
+    auto v = fresh();
+    const Vec gun = v.station(FirstGun + 1).at;
+    v.crew.foot = gun - Vec{0., UseRadius + .01, 0.};
+    v.advance(0, 0, Use);
+    assert(v.crew.destination == Walk && v.notice == NeedStation);
+    v.crew.foot = gun - Vec{0., UseRadius - .01, 0.};
+    v.advance(0, 0, Use);
+    assert(v.crew.destination == FirstGun + 1);
+    wait(v, 20);
+    assert(v.crew.manned == FirstGun + 1);
+    auto calm = fresh(), rough = calm, anchored = calm;
+    rough.wind = anchored.wind = {3.35, 38., 1., 1.08};
+    anchored.anchorGoal = anchored.anchor = 1.;
+    wait(calm, 300);
+    wait(rough, 300);
+    wait(anchored, 300);
+    assert(rough.ship.pose.p.flat().length() > calm.ship.pose.p.flat().length() + 1.);
+    assert(anchored.ship.pose.p.flat().length() < .01);
+    assert(std::abs(rough.ship.pose.yaw) < 1.e-7);
+    std::puts("Camera-relative sprint, use radius, storm drift and anchor OK");
+}
+
+void repairs()
+{
+    for (int i = 0; i < ZoneCount; i++)
+    {
+        auto v = fresh();
+        v.ship.holes = 1 << i;
+        v.ship.health = 50;
+        v.ship.flooding = .14;
+        use(v, Patch);
+        wait(v, 60);
+        assert(v.repairTime > .22 && v.repairTime < .25);
+        v.advance(0, 0, Release);
+        assert(v.repairTime == 0 && v.ship.health == 50 && Walkable(v.crew.foot));
+        use(v, Patch);
+        DeckRig rig;
+        for (int tick = 1; tick <= 252; ++tick)
+        {
+            int hits = v.hammerHits;
+            wait(v, 1);
+            rig.evaluate(v);
+            if (v.hammerHits != hits)
+            {
+                Pose mount = PatchMount(i);
+                assert((v.crew.foot - mount.global({-.565, 0, -.68})).length() < 1.e-6);
+                assert((rig.body.global(rig.limbs[BoardNode].p) - mount.p).length() < 1.e-6);
+                Vec head = rig.body.global(rig.limbs[MalletNode].global({.145, 0, .26}));
+                assert((head - mount.global({-.094, -.33, .125})).length() < .006);
+            }
+        }
+        assert(v.hammerHits == 3 && v.ship.patches == (1 << i) && !v.ship.holes && v.ship.health == 73);
+        assert(rig.limbs[BoardNode].scale.x == 0 && rig.gear[MendStart + i].scale.x == 1);
+        assert((v.crew.foot - PatchSpot(i)).length() < .001);
+    }
+    std::puts("Ten work sites, 30 nail contacts and safe returns OK");
+}
+void sailing()
+{
+    for (Vec p : {Vec{SeaLimit, 0}, Vec{-SeaLimit, 0}, Vec{0, SeaLimit}, Vec{0, -SeaLimit}})
+    {
+        auto v = fresh();
+        v.ship.pose.p = p;
+        v.ship.velocity = p * (5. / SeaLimit);
+        wait(v, 1);
+        assert(v.notice == Edge && v.ship.pose.p.flat().length() <= SeaLimit + .001);
+    }
+    auto v = fresh();
+    v.ship.pose.p = {222, 0};
+    v.ship.velocity = {6, 0};
+    wait(v, 60);
+    assert(v.ship.pose.p.x > 225 && v.notice != Edge);
+    for (Vec start : {Vec{48000, -48000}, Vec{-4220, 14400}})
+    {
+        Pose group = IslandsAt(start);
+        Vec shore = IslandPoint(group, {21, 79});
+        if (loaded)
+        {
+            assert(v.distance(shore) < 0 && v.distance(shore, 1) > 0.);
+            assert(std::abs(v.distance(shore) - group.scale.x * v.distance({21, 79})) < .001);
+            assert(v.distance(group.p) > 8.);
+        }
+        v.ship.pose.p = group.p;
+        v.wind = {3.35, 38, 1, 1.08};
+        v.anchor = v.anchorGoal = 1.;
+        v.ship.velocity = {};
+        double before = v.surface(group.p);
+        wait(v, 1);
+        assert(std::abs(before - v.surface(group.p)) < .22);
+    }
+    v = fresh();
+    use(v, Wheel);
+    wait(v, 180, Left);
+    assert(v.rudder == 1 && v.ship.pose.yaw == 0 && v.speed() > .01);
+    v.canvas = v.canvasGoal = 1.;
+    wait(v, 150);
+    assert(v.ship.pose.yaw > 0 && v.ship.pose.yaw < .22);
+    if (loaded)
+    {
+        auto coast = fresh();
+        coast.canvas = coast.canvasGoal = 1.;
+        for (int i = 0; i < 1300 && coast.ship.health == 100; ++i)
+            wait(coast, 1);
+        assert(coast.ship.health < 100 && coast.ship.holes);
+    }
+    std::puts("100 km chart, boundaries, swell, drift, sailing OK");
+}
+void gunnery()
+{
+    for (int i = 0; i < 6; i++)
+    {
+        auto v = fresh();
+        use(v, FirstGun + i);
+        wait(v, 60, Left | Up);
+        DeckRig rig;
+        rig.evaluate(v);
+        assert(std::abs(v.aim[i] - 6. * Rad) < 1.e-7 && std::abs(v.elevation[i] - 14.3 * Rad) < 1.e-7);
+        assert(rig.gear[CarriageStart + i].yaw == rig.gear[BarrelStart + i].yaw);
+        for (int hand = 0; hand < 2; hand++)
+        {
+            double side = hand ? -1. : 1.;
+            Vec grip = rig.gear[CarriageStart + i].global(GunGrip(i, side));
+            Vec paw = rig.body.global(rig.limbs[2 + hand].global({.136, side * .397, .526}));
+            assert((grip - paw).length() < .001);
+        }
+    }
+    auto v = fresh();
+    use(v, FirstGun + 1);
+    Vec dots[AimCount];
+    int count = 0;
+    assert(v.predict(dots, count) == Them);
+    v.advance(0, 0, Act);
+    wait(v, 60);
+    assert(v.pirate.health == 64);
+    wait(v, 275);
+    assert(v.ship.health == 76 && v.ship.holes);
+    use(v, Patch);
+    wait(v, 255);
+    assert(v.ship.health == 99 && !v.ship.holes);
+    std::puts("Carriages, hands, ballistic hit, counterattack and repair OK");
+}
+} // namespace
+int main(int argc, char **)
+{
+    std::ifstream file("Content/FirstSea/Hazards.bin", std::ios::binary);
+    if (file)
+    {
+        file.read(reinterpret_cast<char *>(terrain), ChartBytes);
+        loaded = bool(file);
+    }
+    assert(loaded || argc > 1);
+    crewTest();
+    controls();
+    repairs();
+    sailing();
+    gunnery();
+}
