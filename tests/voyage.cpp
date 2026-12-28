@@ -67,6 +67,43 @@ void crewTest()
     assert(v.crew.tool == EmptyHands);
     std::puts("Sprint, jump, target, cutlass, flintlock, spyglass OK");
 }
+// Keep the deck controls independent of the ship heading, camera pitch and
+// distance from the world origin when the older artwork is brought back.
+void controls()
+{
+    for (double yaw : {0., 1.2})
+    {
+        auto v = fresh();
+        v.ship.pose.p = {48000., -40000.};
+        v.ship.pose.yaw = yaw;
+        const Vec start{-7., -.92, Deck(-7., -.92)};
+        const Vec ray = Forward(yaw + Pi / 2.) + Vec{0., 0., -.79};
+        v.crew.foot = start;
+        wait(v, 5, Up | Run, ray);
+        assert(v.crew.foot.y > start.y + .29 && std::abs(v.crew.foot.x - start.x) < .001);
+    }
+    auto v = fresh();
+    const Vec gun = v.station(FirstGun + 1).at;
+    v.crew.foot = gun - Vec{0., UseRadius + .01, 0.};
+    v.advance(0, 0, Use);
+    assert(v.crew.destination == Walk && v.notice == NeedStation);
+    v.crew.foot = gun - Vec{0., UseRadius - .01, 0.};
+    v.advance(0, 0, Use);
+    assert(v.crew.destination == FirstGun + 1);
+    wait(v, 20);
+    assert(v.crew.manned == FirstGun + 1);
+    auto calm = fresh(), rough = calm, anchored = calm;
+    rough.wind = anchored.wind = {3.35, 38., 1., 1.08};
+    anchored.anchorGoal = anchored.anchor = 1.;
+    wait(calm, 300);
+    wait(rough, 300);
+    wait(anchored, 300);
+    assert(rough.ship.pose.p.flat().length() > calm.ship.pose.p.flat().length() + 1.);
+    assert(anchored.ship.pose.p.flat().length() < .01);
+    assert(std::abs(rough.ship.pose.yaw) < 1.e-7);
+    std::puts("Camera-relative sprint, use radius, storm drift and anchor OK");
+}
+
 void repairs()
 {
     for (int i = 0; i < ZoneCount; i++)
@@ -197,6 +234,7 @@ int main(int argc, char **)
     }
     assert(loaded || argc > 1);
     crewTest();
+    controls();
     repairs();
     sailing();
     gunnery();
