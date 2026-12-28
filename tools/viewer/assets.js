@@ -1,4 +1,5 @@
 import * as T from "three";
+import { restoreMaps } from "./restore.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { voyage } from "./game.js";
 const assets = new Map();
@@ -53,8 +54,9 @@ export async function load(progress) {
   let count = 0;
   for (const name of keys) {
     const glb = await unpack(name);
-    for (const [id, index] of SEA_DATA.index[name]) glb.set(raw(id), index);
-    const { scene } = await loader.parseAsync(glb.buffer, "");
+    const { images, placements } = SEA_DATA.index[name];
+    restoreMaps(glb, placements, raw);
+    const { scene, parser } = await loader.parseAsync(glb.buffer, "");
     scene.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
@@ -68,10 +70,12 @@ export async function load(progress) {
       ]) {
         const tex = m[channel];
         if (!tex) continue;
-        const id = channel + "_" + tex.name;
-        if (tex.name && maps.has(id)) m[channel] = maps.get(id);
-        else maps.set(id, tex);
-        m[channel].anisotropy = 4;
+        const ref = parser.associations.get(tex)?.textures;
+        const source = parser.json.textures?.[ref]?.source;
+        const id = images[source];
+        if (id && maps.has(id)) tex.source = maps.get(id);
+        else if (id) maps.set(id, tex.source);
+        tex.anisotropy = 4;
       }
       if (m.name === "Glass") {
         m.emissive.set(0x261408);

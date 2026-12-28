@@ -1,3 +1,4 @@
+import { splitMaps } from "./models.mjs";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,26 +17,18 @@ function pack(name, raw, zip = true) {
     throw new Error("Asset conflict: " + name);
   blobs.set(name, code);
 }
-const index = {};
+const index = {},
+  bank = new Map();
 for (const f of readdirSync(path.join(sea, "Models"))
   .filter((n) => n.endsWith(".glb"))
   .sort()) {
   const bytes = content("Models/" + f),
     name = path.parse(f).name;
-  const jsonEnd = 20 + bytes.readUint32LE(12);
-  const meta = JSON.parse(bytes.subarray(20, jsonEnd));
-  // Keep the GLBs self-contained in the repository. Store shared maps only
-  // once in the portable page and reinsert them before parsing each model.
-  index[name] = (meta.images || []).map(({ name, bufferView }) => {
-    const { byteLength, byteOffset = 0 } = meta.bufferViews[bufferView];
-    const i = jsonEnd + 8 + byteOffset;
-    const png = bytes.subarray(i, i + byteLength);
-    if (!blobs.has(name)) pack(name, png, false);
-    png.fill(0);
-    return [name, i];
-  });
-  pack(name, bytes);
+  const { body, entry } = splitMaps(bytes, bank);
+  index[name] = entry;
+  pack(name, body);
 }
+for (const [id, image] of bank) pack(id, image, false);
 for (const name of ["Ripples", "Shelf"])
   pack(name, content("Maps/" + name + ".png"), false);
 pack("hazards", content("Hazards.bin"));

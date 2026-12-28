@@ -3,6 +3,11 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import validator from "gltf-validator";
 import { sea } from "./compile.mjs";
+import { splitMaps } from "./models.mjs";
+import { restoreMaps } from "./restore.js";
+import { gzipSync, gunzipSync } from "node:zlib";
+const bank = new Map();
+let images = 0;
 
 const folder = path.join(sea, "Models");
 for (const file of readdirSync(folder).filter((name) =>
@@ -10,6 +15,25 @@ for (const file of readdirSync(folder).filter((name) =>
 )) {
   const data = readFileSync(path.join(folder, file));
   const model = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)));
+  const { body, entry } = splitMaps(data, bank);
+  const copy = gunzipSync(gzipSync(body));
+  assert.ok(
+    restoreMaps(copy, entry.placements, (id) => bank.get(id)).equals(data),
+    file,
+  );
+  images += entry.images.length;
+  if (entry.images.length > 1) {
+    // Emulate an exporter that uses the same label for every image.
+    const clone = Buffer.from(data);
+    const metadata = JSON.parse(JSON.stringify(model));
+    for (const map of metadata.images) delete map.name;
+    const json = Buffer.from(JSON.stringify(metadata));
+    if (json.length <= data.readUInt32LE(12)) {
+      clone.fill(32, 20, 20 + data.readUInt32LE(12));
+      json.copy(clone, 20);
+      assert.deepEqual(splitMaps(clone, bank).entry.images, entry.images);
+    }
+  }
   const { issues, info } = await validator.validateBytes(new Uint8Array(data), {
     uri: file,
     maxIssues: 0,
@@ -40,3 +64,9 @@ for (const file of readdirSync(folder).filter((name) =>
     console.log(issues.messages.filter((i) => i.severity < 2).slice(0, 8));
   assert.equal(issues.numErrors + issues.numWarnings, 0);
 }
+console.log(
+  images,
+  "embedded images,",
+  bank.size,
+  "unique. All models round-tripped byte for byte.",
+);
