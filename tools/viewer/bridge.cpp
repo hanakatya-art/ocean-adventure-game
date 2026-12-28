@@ -130,6 +130,7 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(airborne, c.airborne);
     FIELD(sprint, c.sprint);
     FIELD(moving, c.moving);
+    FIELD(deck, Deck(rig.body.p.x, rig.body.p.y));
     FIELD(swing, c.swing);
     FIELD(powder, c.powder);
     FIELD(effort, c.effort);

@@ -77,9 +77,9 @@ export async function load(progress) {
         else if (id) maps.set(id, tex.source);
         tex.anisotropy = 4;
       }
-      if (m.name === "Glass") {
-        m.emissive.set(0x261408);
-        m.emissiveIntensity = 0.32;
+      if (m.name === "Canopy") {
+        m.alphaToCoverage = true;
+        m.alphaTest = 0.31;
       }
     });
     models[name] = scene;

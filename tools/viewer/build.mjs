@@ -35,6 +35,7 @@ pack("hazards", content("Hazards.bin"));
 pack("wasm", compile());
 const config = {
   index,
+  surfaces: JSON.parse(content("Surfaces.json")),
   layout: JSON.parse(content("Layout.json")),
   weather: Object.values(JSON.parse(content("Weather.json"))),
   swells: content("Shaders/Swells.ush").toString().trim(),

@@ -1,5 +1,6 @@
 import * as T from "three";
 import { environment } from "./sea.js";
+import { rigging } from "./rigging.js";
 import { effects } from "./effects.js";
 
 export function applyPose(obj, p) {
@@ -9,17 +10,27 @@ export function applyPose(obj, p) {
   obj.rotation.set(p[5], p[3], p[4], "YZX");
   obj.scale.set(p[6], p[8], p[7]);
 }
-function skins(ship) {
-  const parts = Array.from({ length: 10 }, (_, i) => [
-    ship.getObjectByName("Skin" + i),
-    ship.getObjectByName("Wreck" + i),
-  ]);
-  for (const [, broken] of parts) broken.scale.setScalar(1);
-  return (holes) => {
-    parts.forEach(([good, broken], i) => {
-      broken.visible = Boolean(holes & (1 << i));
-      good.visible = !broken.visible;
-    });
+function footShadow(boat) {
+  const disc = new T.Mesh(
+    new T.PlaneGeometry(1.03, 0.78),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { strength: { value: 0.68 } },
+      vertexShader:
+        "varying vec2 pos; void main(){pos=2.*uv-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader:
+        "varying vec2 pos;uniform float strength;void main(){gl_FragColor=vec4(.07,.033,.02,strength*(1.-smoothstep(.15,1.,dot(pos,pos))));}",
+    }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  boat.add(disc);
+  return (s) => {
+    disc.visible = !s.lost && s.station !== 9 && !s.scoped;
+    const h = Math.max(0, s.body[2] - s.deck);
+    disc.material.uniforms.strength.value = 0.68 / (1 + 2 * h);
+    disc.position.set(s.body[0], s.deck + 0.018, -s.body[1]);
+    disc.scale.setScalar(1 + 0.24 * h);
   };
 }
 export function world(canvas, assets, s0) {
@@ -30,7 +41,7 @@ export function world(canvas, assets, s0) {
     alpha: false,
   });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.setClearColor(0, 0);
   renderer.debug.onShaderError = (gl, program, v, f) => {
@@ -44,7 +55,7 @@ export function world(canvas, assets, s0) {
     );
   };
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(48, 1, 0.052, 4200);
+    camera = new T.PerspectiveCamera(48, 1, 0.1, 6200);
   const { Windward: boat, Corsair: enemy, Bori: hero, Reefs } = assets.models;
   const limbs = new Set(assets.game.names.slice(0, s0.limbCount));
   for (const part of [...assets.models.Equipment.children])
@@ -58,8 +69,9 @@ export function world(canvas, assets, s0) {
     group.add(island);
   }
   scene.add(group, boat, enemy);
-  const dress = skins(boat),
-    pirate = skins(enemy);
+  const dress = rigging(boat),
+    pirate = rigging(enemy),
+    shadow = footShadow(boat);
   const parts = assets.game.names.map((name, i) => {
     const root =
       i < s0.limbCount ? hero : i < s0.limbCount + s0.gearCount ? boat : enemy;
@@ -67,24 +79,14 @@ export function world(canvas, assets, s0) {
     if (!q) throw new Error("없는 부품 " + name);
     return q;
   });
-  const materials = new Map();
-  for (const ship of [boat, enemy])
-    ship.traverse((q) => {
-      if (!q.isMesh) return;
-      const m = q.material;
-      if (
-        !["Deck", "Oak", "Paint", "Bronze", "Glass"].includes(m.name) ||
-        materials.has(m)
-      )
-        return;
-      materials.set(m, {
-        roughness: m.roughness,
-        emissive: m.emissiveIntensity,
-      });
-    });
-  const sea = environment(scene, assets, renderer);
   const fx = effects(scene);
-  const direction = new T.Vector3();
+  const render = environment(scene, assets, renderer, fx);
+  const direction = new T.Vector3(),
+    focus = new T.Vector3(),
+    target = new T.Vector3(),
+    desiredEye = new T.Vector3();
+  let previousView = "",
+    last = 0;
   let previousQ = -1;
   const update = (s, opt) => {
     const w = canvas.clientWidth || innerWidth,
@@ -98,8 +100,10 @@ export function world(canvas, assets, s0) {
     enemy.visible =
       s.enemySink < 1 &&
       Math.hypot(s.eye[0] - s.enemy[0], s.eye[1] - s.enemy[1]) < 1800;
-    dress(s.holes);
-    pirate(s.enemyHoles);
+    dress(s.time, opt.climate.wind, s.spin - s.ship[3], s.holes);
+    pirate(s.time, opt.climate.wind, s.spin - s.enemy[3], s.enemyHoles);
+    shadow(s);
+    boat.updateMatrixWorld(true);
     if (
       renderer.getPixelRatio() !== pixelRatio(opt.quality) ||
       renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()) ||
@@ -113,29 +117,38 @@ export function world(canvas, assets, s0) {
       previousQ = opt.quality;
     }
     camera.aspect = w / h;
-    camera.fov =
-      (2 *
-        Math.atan(
-          Math.tan((s.fov * Math.PI) / 360) *
-            Math.max(1, s.minAspect / camera.aspect),
-        ) *
-        180) /
-      Math.PI;
-    camera.near = Math.max(0.044, Math.min(1, s.eye[2] * 0.0009));
-    camera.position.set(s.eye[0], s.eye[2], -s.eye[1]);
-    camera.lookAt(s.focus[0], s.focus[2], -s.focus[1]);
+    const close = opt.mode === 0 && !s.lost;
+    const precise = close && (s.tool === 2 || s.scoped);
+    const ratio = Math.max(1, s.minAspect / camera.aspect);
+    const tangent = Math.tan((s.fov * Math.PI) / 360) * ratio;
+    const limit = Math.min(1.11, tangent);
+    camera.fov = (360 / Math.PI) * Math.atan(limit);
+    camera.near = close ? 0.1 : 0.15;
+    target.set(s.focus[0], s.focus[2], -s.focus[1]);
+    desiredEye.set(s.eye[0], s.eye[2], -s.eye[1]);
+    if (!precise)
+      desiredEye
+        .sub(target)
+        .multiplyScalar(tangent / limit)
+        .add(target);
+    const view = [opt.mode, s.station, s.lost, s.scoped, s.tool].join("/");
+    const dt = Math.max(0, Math.min(0.5, s.time - last));
+    const snap =
+      view !== previousView ||
+      precise ||
+      dt === 0 ||
+      (opt.mode >= 3 && opt.mode <= 6);
+    const weight = snap ? 1 : 1 - Math.exp(-dt * (close ? 17 : 10));
+    camera.position.lerp(desiredEye, weight);
+    if (!precise) camera.position.y = Math.max(1.75, camera.position.y);
+    focus.lerp(target, weight);
+    camera.lookAt(focus);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    const { day } = sea.update(s, camera, opt.climate, opt.minutes);
-    for (const [m, base] of materials) {
-      m.roughness = base.roughness * (1 - opt.climate.rain * 0.43);
-      if (m.name === "Glass") m.emissiveIntensity = 0.48 + 6 * (1 - day);
-    }
-    fx(s, opt.climate);
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
-    sea.reflect(camera, opt.quality);
-    renderer.render(scene, camera);
+    previousView = view;
+    last = s.time;
+    fx.update(s);
+    render(s, opt, camera, focus, dt);
   };
   function forward() {
     camera.getWorldDirection(direction);
@@ -160,5 +173,9 @@ export function world(canvas, assets, s0) {
   return { update, forward, project };
 }
 function pixelRatio(q) {
-  return Math.min(window.devicePixelRatio || 1, [0.78, 1.1, 1.72][q]);
+  return Math.min(
+    window.devicePixelRatio || 1,
+    [0.78, 1.1, 1.6][q],
+    Math.sqrt(3400000 / Math.max(1, innerWidth * innerHeight)),
+  );
 }

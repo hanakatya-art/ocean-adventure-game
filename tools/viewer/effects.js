@@ -13,6 +13,8 @@ function mistSprite() {
   return new T.CanvasTexture(canvas);
 }
 export function effects(scene) {
+  const root = new T.Group();
+  scene.add(root);
   const tmp = new T.Object3D(),
     colour = new T.Color(),
     sphere = new T.SphereGeometry(1, 11, 7);
@@ -31,15 +33,19 @@ export function effects(scene) {
     b.frustumCulled = false;
     b.count = 0;
     b.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    scene.add(b);
+    root.add(b);
     list.push(b);
     return b;
   }
   const box = new T.BoxGeometry();
-  const dots = batch(sphere, new T.MeshBasicMaterial({ color: 0xffde8b }), 48);
+  const dots = batch(sphere, new T.MeshBasicMaterial(), 48);
   const rounds = batch(
     sphere,
-    new T.MeshStandardMaterial({ color: 0x292324, roughness: 0.65 }),
+    new T.MeshStandardMaterial({
+      color: 0x332727,
+      roughness: 0.5,
+      metalness: 0.58,
+    }),
     12,
   );
   const chips = batch(box, new T.MeshStandardMaterial({ roughness: 0.67 }));
@@ -60,53 +66,42 @@ export function effects(scene) {
       transparent: true,
       depthWrite: false,
     }),
-  );
-  const snow = batch(
-    new T.IcosahedronGeometry(1, 0),
-    new T.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.88,
-      depthWrite: false,
-    }),
-    1050,
-  );
-  const rain = batch(
-    box,
-    new T.MeshBasicMaterial({
-      color: 0xd6eaff,
-      transparent: true,
-      opacity: 0.31,
-      depthWrite: false,
-    }),
-    1350,
+    256 + 12 * 6,
   );
   const flash = [0, 1].map(() => {
     const l = new T.PointLight(0xff942a, 0, 8, 1.61);
-    scene.add(l);
+    root.add(l);
     return l;
   });
+  const marker = new T.Mesh(
+    new T.TorusGeometry(0.58, 0.038, 6, 32),
+    new T.MeshBasicMaterial(),
+  );
+  const burst = batch(
+    sphere,
+    new T.MeshBasicMaterial({
+      color: 0xffc066,
+      transparent: true,
+      opacity: 0.33,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+    2,
+  );
+  const toward = new T.Vector3();
+  root.add(marker);
   const fluffy = mistSprite();
   const smoke = [];
-  let seed = 163;
-  const rand = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const drops = Array.from({ length: 1350 }, () => [
-    rand() * 42,
-    rand() * 42,
-    rand() * 29,
-    rand(),
-  ]);
-  const wrap = (n, size) => n - size * (Math.floor(n / size) + 0.5);
-  return function update(s, weather) {
+  function update(s) {
     for (const obj of list) obj.count = 0;
     for (const f of smoke) f.visible = false;
     for (let i = 0; i < flash.length; i++) {
       const p = i ? s.enemyMuzzle : s.muzzle;
       flash[i].position.set(p[0], p[2], -p[1]);
-      flash[i].intensity = (i ? s.enemyFlash : s.flash) * 64;
+      const strength = i ? s.enemyFlash : s.flash;
+      const size = strength * (!i && s.tool === 2 ? 0.21 : 0.8);
+      flash[i].intensity = strength ** 2 * 165;
+      if (size > 0) emit(burst, p[0], p[1], p[2], size, size, size);
     }
     let id = 0;
     for (const [x, y, z, type, a, r, life, span] of s.pieces) {
@@ -122,7 +117,7 @@ export function effects(scene) {
           0.219 * size,
           0.36 * size,
           a,
-          id % 2 ? 0xb47642 : 0xe2a863,
+          chips.count % 2 ? 0xb47642 : 0xe2a863,
           a * 2,
         );
       if (type === 2) emit(spray, x, y, z, size, size * 1.25, size * 0.82, a);
@@ -136,7 +131,7 @@ export function effects(scene) {
               depthWrite: false,
             }),
           );
-          scene.add(sprite);
+          root.add(sprite);
           smoke.push(sprite);
         }
         const f = smoke[id++];
@@ -147,7 +142,17 @@ export function effects(scene) {
         f.visible = true;
       }
       if (type >= 4)
-        emit(sparks, x, y, z, size * 1.36, size * 0.33, size * 0.41, a);
+        emit(
+          sparks,
+          x,
+          y,
+          z,
+          size * 1.36,
+          size * 0.33,
+          size * 0.41,
+          a,
+          0xffdc8f,
+        );
     }
     for (const [x, y, z, vx, vy, vz, hostile] of s.shots) {
       emit(rounds, x, y, z, 0.147, 0.147, 0.147);
@@ -169,38 +174,18 @@ export function effects(scene) {
       const r = i === s.dots.length - 1 ? 0.173 : 0.036 + i * 0.004;
       emit(dots, x, y, z, r, r, r, 0, s.impact === 4 ? 0x43ffdb : 0xffebb8);
     }
-    const t = s.time,
-      wind = weather.wind * 0.68;
-    const dx = wind * Math.cos(s.windAngle),
-      dy = wind * Math.sin(s.windAngle);
-    for (
-      let i = 0;
-      i < Math.ceil(weather.rain * 1350 + weather.snow * 1040) &&
-      i < drops.length;
-      i++
-    ) {
-      const [a, b, c, k] = drops[i],
-        snowing = weather.snow > 0.3;
-      const dt = t * (snowing ? 0.31 : 1);
-      const x =
-        s.eye[0] + wrap(a + dt * dx + (snowing ? Math.sin(t + k * 10) : 0), 42);
-      const y = s.eye[1] + wrap(b + dt * dy, 42);
-      const z =
-        s.eye[2] + wrap(c - (snowing ? 1.8 : 22) * t * (0.92 + 0.17 * k), 29);
-      if (z < 0) continue;
-      if (snowing) {
-        const r = 0.012 + 0.033 * k;
-        emit(snow, x, y, z, r, r, r);
-      } else {
-        tmp.position.set(x, z, -y);
-        tmp.scale.set(0.009, 0.41 + 0.63 * k, 0.009);
-        tmp.quaternion.setFromUnitVectors(
-          up,
-          fall.set(dx, -22, -dy).normalize(),
-        );
-        tmp.updateMatrix();
-        rain.setMatrixAt(rain.count++, tmp.matrix);
-      }
+    marker.visible = s.dots.length > 0 && !!s.impact;
+    if (marker.visible) {
+      const [x, y, z] = s.dots.at(-1);
+      const onShip = s.impact === 4;
+      marker.material.color.set(onShip ? 0xff6a3d : 0xffdb85);
+      marker.position.set(x, z + 0.1, -y);
+      if (onShip) {
+        const [ax, ay, az] = s.dots[0];
+        toward.set(ax, az, -ay).sub(marker.position).normalize();
+        marker.position.addScaledVector(toward, 0.66);
+        marker.lookAt(toward.add(marker.position));
+      } else marker.rotation.set(-Math.PI / 2, 0, 0);
     }
     for (const b of list) {
       b.visible = b.count > 0;
@@ -208,7 +193,6 @@ export function effects(scene) {
       b.instanceMatrix.needsUpdate = true;
       if (b.instanceColor) b.instanceColor.needsUpdate = true;
     }
-  };
+  }
+  return { root, update };
 }
-const up = new T.Vector3(0, 1, 0),
-  fall = new T.Vector3();
