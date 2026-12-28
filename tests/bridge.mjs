@@ -12,22 +12,30 @@ const tick = (dt, held = 0, press = 0, goal = -1) =>
 let s = game.read(view);
 assert.equal(game.atlas.limit, 50000);
 assert.equal(game.atlas.islands.length, 625);
+function modelNodes(name) {
+  const b = file("Models/" + name + ".glb");
+  const glb = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
+  return glb.nodes.map((node) => node.name);
+}
+const props = new Set(modelNodes("Equipment"));
 let i = 0;
 for (const [name, n] of [
   ["Bori", s.limbCount],
   ["Windward", s.gearCount],
   ["Corsair", s.raiderCount],
 ]) {
-  const b = file("Models/" + name + ".glb");
-  const glb = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
-  const names = new Set(glb.nodes.map((node) => node.name));
+  const names = new Set(modelNodes(name));
   for (const part of game.names.slice(i, i + n))
-    assert(names.has(part), name + "/" + part);
+    assert(
+      names.has(part) || (name !== "Corsair" && props.delete(part)),
+      name + "/" + part,
+    );
   if (name !== "Bori")
     for (let j = 0; j < 10; j++)
       assert(names.has("Skin" + j) && names.has("Wreck" + j));
   i += n;
 }
+assert.equal(props.size, 0, "unbound equipment");
 assert.equal(tick(0.25, 129, 1).sprint > 0, true);
 s = tick(0.4, 0, 16);
 assert.equal(s.airborne, 1);

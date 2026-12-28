@@ -1,80 +1,119 @@
 {
   "Oak": {
     "pattern": "Oak",
-    "roughness": 0.72,
-    "metallic": 0.0,
-    "twoSided": false
+    "roughness": 0.7,
+    "metallic": 0,
+    "twoSided": false,
+    "rain": 0.89,
+    "tidal": 0.96,
+    "coat": 0.12
   },
   "Deck": {
     "pattern": "Oak",
-    "roughness": 0.53,
-    "metallic": 0.0,
-    "twoSided": false
+    "roughness": 0.57,
+    "metallic": 0,
+    "twoSided": false,
+    "rain": 0.98,
+    "tidal": 0.92,
+    "coat": 0.42
   },
   "Paint": {
     "pattern": "Oak",
-    "roughness": 0.47,
-    "metallic": 0.03,
-    "twoSided": true
+    "roughness": 0.51,
+    "metallic": 0,
+    "twoSided": false,
+    "rain": 0.91,
+    "tidal": 0.92,
+    "coat": 0.22
   },
   "Bronze": {
     "pattern": "Metal",
-    "roughness": 0.55,
-    "metallic": 0.73,
-    "twoSided": false
+    "roughness": 0.66,
+    "metallic": 0.72,
+    "twoSided": false,
+    "rain": 0.68,
+    "tidal": 0.8,
+    "coat": 0.15
   },
   "Canvas": {
     "pattern": "Canvas",
-    "roughness": 0.9,
+    "roughness": 0.89,
     "metallic": 0,
-    "twoSided": true
+    "twoSided": true,
+    "rain": 0.21,
+    "tidal": 0,
+    "coat": 0
   },
   "Hemp": {
     "pattern": "Hemp",
-    "roughness": 0.91,
+    "roughness": 0.93,
     "metallic": 0,
-    "twoSided": false
+    "twoSided": false,
+    "rain": 0.53,
+    "tidal": 0.79,
+    "coat": 0
   },
   "Cord": {
     "pattern": "",
-    "roughness": 0.78,
-    "metallic": 0.0,
-    "twoSided": false
+    "roughness": 0.89,
+    "metallic": 0,
+    "twoSided": false,
+    "rain": 0,
+    "tidal": 0,
+    "coat": 0
   },
   "Glass": {
     "pattern": "",
-    "roughness": 0.22,
-    "metallic": 0.08,
-    "twoSided": false
+    "roughness": 0.3,
+    "metallic": 0.1,
+    "twoSided": false,
+    "rain": 0,
+    "tidal": 0,
+    "coat": 0
   },
   "Basalt": {
     "pattern": "Basalt",
-    "roughness": 0.82,
-    "metallic": 0.03,
-    "twoSided": false
+    "roughness": 0.86,
+    "metallic": 0,
+    "twoSided": false,
+    "rain": 0.86,
+    "tidal": 1,
+    "coat": 0.03
   },
   "Beach": {
     "pattern": "Beach",
-    "roughness": 0.92,
+    "roughness": 0.87,
     "metallic": 0,
-    "twoSided": false
+    "twoSided": false,
+    "rain": 0.67,
+    "tidal": 0.96,
+    "coat": 0
   },
   "Bark": {
     "pattern": "Oak",
-    "roughness": 0.84,
+    "roughness": 0.88,
     "metallic": 0,
-    "twoSided": false
+    "twoSided": false,
+    "rain": 0.65,
+    "tidal": 0.71,
+    "coat": 0
   },
   "Canopy": {
-    "pattern": "",
-    "roughness": 0.72,
-    "metallic": 0.0,
-    "twoSided": true
+    "pattern": "Canopy",
+    "roughness": 0.86,
+    "metallic": 0,
+    "twoSided": true,
+    "rain": 0,
+    "tidal": 0,
+    "coat": 0
   },
   "Leaves": {
     "pattern": "",
     "roughness": 0.81,
-    "metallic": 0.0,
-    "twoSided": true
+    "metallic": 0,
+    "twoSided": true,
+    "rain": 0,
+    "tidal": 0,
+    "coat": 0
   }
 }

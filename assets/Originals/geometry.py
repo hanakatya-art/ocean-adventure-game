@@ -12,7 +12,7 @@ for part in ("Models", "Maps"):
     (OUT / part).mkdir(exist_ok=True, parents=True)
 TAU = np.pi * 2
 MATERIALS = json.loads((OUT / "Surfaces.json").read_text())
-HIDDEN = {"Mallet", "Cutlass", "Flintlock", "Spyglass", "Timber", "Stage", "LineL", "LineR", "Bullseye"}
+HIDDEN = {"RepairHammer", "Cutlass", "Flintlock", "Spyglass", "Timber", "Stage", "LineL", "LineR", "Bullseye"}
 
 
 def rgb(c):

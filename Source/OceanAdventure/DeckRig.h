@@ -2,9 +2,9 @@
 #include "Voyage.h"
 namespace FirstSea
 {
-inline constexpr const char *Limbs[] = {"Coat",     "Head",   "ArmL",    "ArmR",    "LegL",    "LegR",
-                                        "Tail",     "Scarf",  "SleeveL", "SleeveR", "Cutlass", "Flintlock",
-                                        "Spyglass", "Mallet", "Timber",  "Stage",   "LineL",   "LineR"};
+inline constexpr const char *Limbs[] = {
+    "Coat",    "Head",    "ArmL",      "ArmR",     "LegL",         "LegR",   "Tail",  "Scarf", "SleeveL",
+    "SleeveR", "Cutlass", "Flintlock", "Spyglass", "RepairHammer", "Timber", "Stage", "LineL", "LineR"};
 inline constexpr const char *Machinery[] = {
     "Wheel",     "Drum",      "Windlass",  "Anchor",    "Hawser",    "Gun0",      "Gun1",     "Gun2",
     "Gun3",      "Gun4",      "Gun5",      "Sail0",     "Sail1",     "Sail2",     "Sail3",    "Sail4",
