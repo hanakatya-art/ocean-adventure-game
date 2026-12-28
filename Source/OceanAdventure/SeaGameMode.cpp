@@ -100,7 +100,7 @@ struct FSeaRuntime
             return;
         }
         if (Paused) return;
-        if (Tap(EKeys::C)) SetMode((Mode + 1) % 7);
+        if (Tap(EKeys::C)) SetMode(Mode >= 7 ? 0 : Mode + 1);
         if (Tap(EKeys::V)) SetMode(Mode == 7 ? 0 : 7);
         if (Tap(EKeys::B)) SetMode(Mode == 8 ? 0 : 8);
         if (Tap(EKeys::Zero)) SetMode(0);
@@ -108,17 +108,18 @@ struct FSeaRuntime
         if (Tap(EKeys::T)) Cycle = !Cycle;
         if (Tap(EKeys::N))
         {
-            Minutes = (Minutes >= 1080 || Minutes < 360) ? 840 : 1300;
+            Minutes = (Minutes >= 1080 || Minutes < 360) ? 840 : 1320;
             Cycle = false;
         }
-        if (Cycle) Minutes = std::fmod(Minutes + 4. * Dt, 1440.);
+        if (Cycle) Minutes = std::fmod(Minutes + 12. * Dt, 1440.);
         static const FKey ForecastKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
         for (int I = 0; I < 4; I++)
             if (Tap(ForecastKeys[I])) Forecast = I;
         Weather.Blend(Presets[Forecast], Dt);
         Game.wind = Weather.Physics;
-        if (Tap(EKeys::MouseScrollUp)) Zoom = Clamp(Zoom * .89, .66, 1.6);
-        if (Tap(EKeys::MouseScrollDown)) Zoom = Clamp(Zoom / .89, .66, 1.6);
+        const double MinZoom = Mode == 0 ? .66 : .47, MaxZoom = Mode == 0 ? 1.55 : 2.35;
+        if (Tap(EKeys::MouseScrollUp)) Zoom = Clamp(Zoom * .89, MinZoom, MaxZoom);
+        if (Tap(EKeys::MouseScrollDown)) Zoom = Clamp(Zoom / .89, MinZoom, MaxZoom);
         if (DownNow(EKeys::RightMouseButton) || Game.crew.scoped || Game.crew.tool == Flintlock ||
             Game.crew.tool == Cutlass)
         {

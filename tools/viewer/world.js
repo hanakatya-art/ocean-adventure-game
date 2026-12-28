@@ -170,7 +170,21 @@ export function world(canvas, assets, s0) {
       (0.5 - 0.5 * direction.y) * canvas.clientHeight,
     ];
   }
-  return { update, forward, project };
+  // Marker positions follow the moving carriage, independent of barrel elevation.
+  const carriages = Array.from({ length: 6 }, (_, i) =>
+    boat.getObjectByName("Carriage" + i),
+  );
+  function stationPoint(s, i) {
+    let [x, y, z] = s.stations[i];
+    if (i < 3) return project([x + 0.67, y, z + 1.73], true);
+    const angle = carriages[i - 3].rotation.y;
+    const reach = i < 6 ? 0.95 : -0.95;
+    return project(
+      [x - reach * Math.sin(angle), y + reach * Math.cos(angle), z + 1.43],
+      true,
+    );
+  }
+  return { update, forward, stationPoint };
 }
 function pixelRatio(q) {
   return Math.min(

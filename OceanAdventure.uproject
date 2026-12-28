@@ -2,7 +2,7 @@
   "FileVersion": 3,
   "EngineAssociation": "5.6",
   "Category": "Games",
-  "Description": "First Sea 0.6",
+  "Description": "First Sea 0.7",
   "Modules": [
     { "Name": "OceanAdventure", "Type": "Runtime", "LoadingPhase": "Default" },
     { "Name": "OceanAdventureEditor", "Type": "Editor", "LoadingPhase": "PostEngineInit" }

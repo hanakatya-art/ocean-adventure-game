@@ -6,6 +6,7 @@
 
 class AActor;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class FJsonObject;
 
@@ -33,6 +34,14 @@ TSharedPtr<FJsonObject> Json(const FString &Relative);
 
 struct FSurfaceLibrary
 {
+    struct FFinish
+    {
+        TWeakObjectPtr<UMaterialInstanceDynamic> Instance;
+        float Roughness, Rain, Coat;
+    };
+    TArray<FFinish> Finishes;
+    double LastRain = -1.;
+    void ApplyWeather(double Rain, double Snow);
     TMap<FString, UMaterialInterface *> Materials;
     bool Load(AActor *Owner);
     UMaterialInterface *Find(const FString &Name) const;

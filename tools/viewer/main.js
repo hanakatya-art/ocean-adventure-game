@@ -31,7 +31,7 @@ const alias = {
 const shortcuts = { 5: 0, 6: 1, 7: 2, 8: 4, 9: 7 };
 const named = (code) => alias[code] || code.replace(/^(Key|Digit)/, "");
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const canvas = document.querySelector("#sea");
+const canvas = document.querySelector("#view");
 const loading = document.getElementById("loading");
 const status = document.getElementById("status");
 
@@ -66,6 +66,7 @@ async function start() {
     audio: false,
     touch,
     run: false,
+    reduced: matchMedia("(prefers-reduced-motion:reduce)").matches,
   };
   let s = game.read(opt);
   const scene = world(canvas, assets, s);
@@ -80,6 +81,9 @@ async function start() {
     dirty = true;
   function clear() {
     held.clear();
+    document
+      .querySelectorAll("#pad .holding")
+      .forEach((b) => b.classList.remove("holding"));
     press = 0;
     goal = -1;
     drag = null;
@@ -95,12 +99,13 @@ async function start() {
     dirty = true;
   }
   function command(k) {
+    if (k === "Slash") k = "P";
     if (k === "Escape") k = opt.menu ? "close" : opt.map ? "M" : "P";
     if (k === "restart") {
       game.reset();
       clear();
       camera(0);
-      opt.paused = opt.run = false;
+      opt.paused = opt.run = opt.hidden = opt.map = false;
       opt.mark = null;
       opt.menu = "";
       s = game.read(opt);
@@ -119,13 +124,15 @@ async function start() {
       fx.toggle(opt.audio);
     } else if (/^q[0-2]$/.test(k)) opt.quality = Number(k.slice(1));
     else if (opt.map || opt.paused) return;
+    else if (k === "L") opt.reduced = !opt.reduced;
+    else if (k === "home") camera(opt.mode);
     else if (k === "views" || k === "weather")
       opt.menu = k === opt.menu ? "" : k;
     else {
-      opt.menu = "";
-      if (k in shortcuts) {
+      if (!["1", "2", "3", "4", "N", "T"].includes(k)) opt.menu = "";
+      if (k in shortcuts || /^station[0-8]$/.test(k)) {
         camera(0);
-        goal = shortcuts[k];
+        goal = shortcuts[k] ?? Number(k.slice(-1));
       }
       if (k in bits) {
         if ("ZXG".includes(k)) camera(0, false);
@@ -134,17 +141,13 @@ async function start() {
         press |= bits[k];
       }
       if ("1234".includes(k) && k.length === 1) opt.weather = Number(k) - 1;
-      if (k === "C") camera((opt.mode + 1) % 7);
+      if (k === "C") camera(opt.mode >= 7 ? 0 : opt.mode + 1);
       if (k === "V") camera(opt.mode === 7 ? 0 : 7);
       if (k === "0") camera(0);
       if (/^view[0-8]$/.test(k)) camera(+k.slice(4));
       if (k === "B") camera(opt.mode === 8 ? 0 : 8);
       if (k === "N") {
-        opt.minutes = opt.minutes > 1080 || opt.minutes < 360 ? 840 : 1300;
-        opt.cycle = false;
-      }
-      if (k === "day" || k === "sunset") {
-        opt.minutes = k === "day" ? 840 : 1060;
+        opt.minutes = opt.minutes >= 1080 || opt.minutes < 360 ? 840 : 1320;
         opt.cycle = false;
       }
       if (k === "T") opt.cycle = !opt.cycle;
@@ -155,6 +158,12 @@ async function start() {
     ui.update(s);
   }
   const root = document.getElementById("interface");
+  ui.els.time.addEventListener("input", (e) => {
+    opt.cycle = false;
+    opt.minutes = Number(e.target.value);
+    dirty = true;
+    ui.update(s);
+  });
   root.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-key]");
     if (btn) {
@@ -166,13 +175,18 @@ async function start() {
     const btn = e.target.closest("[data-hold]");
     if (!btn || opt.paused || opt.map) return;
     btn.setPointerCapture(e.pointerId);
+    btn.classList.add("holding");
     held.set(e.pointerId, bits[btn.dataset.hold]);
     command(btn.dataset.hold);
   });
   for (const evt of ["pointerup", "pointercancel", "lostpointercapture"])
-    root.addEventListener(evt, (e) => held.delete(e.pointerId));
+    root.addEventListener(evt, (e) => {
+      held.delete(e.pointerId);
+      e.target.closest("[data-hold]")?.classList.remove("holding");
+    });
   window.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target === ui.els.time && e.code.startsWith("Arrow")) return;
     const k = named(e.code);
     if (
       e.target instanceof HTMLButtonElement &&
@@ -242,8 +256,8 @@ async function start() {
     e.preventDefault();
     opt.zoom = clamp(
       opt.zoom * Math.exp(clamp(e.deltaY, -240, 240) * 0.001),
-      0.66,
-      1.6,
+      opt.mode === 0 ? 0.66 : 0.47,
+      opt.mode === 0 ? 1.55 : 2.35,
     );
     dirty = true;
   };
@@ -255,8 +269,8 @@ async function start() {
         const target = SEA_DATA.weather[opt.weather];
         for (const [k, value] of Object.entries(target))
           opt.climate[k] +=
-            (value - opt.climate[k]) * (1 - Math.exp(-dt * 1.8));
-        if (opt.cycle) opt.minutes = (opt.minutes + dt * 4) % 1440;
+            (value - opt.climate[k]) * (1 - Math.exp(-dt * 2.2));
+        if (opt.cycle) opt.minutes = (opt.minutes + dt * 12) % 1440;
         let inputs = opt.run ? 128 : 0;
         for (const bit of held.values()) inputs |= bit;
         const prev = s;
@@ -272,7 +286,7 @@ async function start() {
         );
         if (prev.time > s.time) {
           camera(0);
-          opt.run = false;
+          opt.run = opt.hidden = false;
           opt.mark = null;
           s = game.read(opt);
         }

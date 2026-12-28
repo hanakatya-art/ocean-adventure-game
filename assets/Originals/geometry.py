@@ -172,19 +172,19 @@ class GLB:
     def __init__(self, model):
         self.model = model
         self.blob = bytearray()
-        self.data = dict(
-            asset=dict(version="2.0", generator="FirstSea procedural modeller"),
-            scene=0,
-            scenes=[dict(nodes=[])],
-            nodes=[],
-            meshes=[],
-            buffers=[],
-            bufferViews=[],
-            accessors=[],
-            materials=[],
-            images=[],
-            textures=[],
-        )
+        self.data = {
+            "asset": {"version": "2.0", "generator": "FirstSea procedural modeller"},
+            "scene": 0,
+            "scenes": [{"nodes": []}],
+            "nodes": [],
+            "meshes": [],
+            "buffers": [],
+            "bufferViews": [],
+            "accessors": [],
+            "materials": [],
+            "images": [],
+            "textures": [],
+        }
         self.names = {}
         self.mat_ids = {}
         self.texture_ids = {}
@@ -198,17 +198,17 @@ class GLB:
         start = len(self.blob)
         self.blob.extend(raw)
         self.blob.extend(bytes((-len(self.blob)) % 4))
-        return self.insert("bufferViews", dict(buffer=0, byteOffset=start, byteLength=len(raw)))
+        return self.insert("bufferViews", {"buffer": 0, "byteOffset": start, "byteLength": len(raw)})
 
     def array(self, a, element=False, bounds=False):
         a = np.ascontiguousarray(a, dtype="<u4" if element else "<f4")
         assert np.isfinite(a).all()
-        d = dict(
-            bufferView=self.block(a.tobytes()),
-            componentType=5125 if element else 5126,
-            count=len(a),
-            type="SCALAR" if element else "VEC" + str(a.shape[1]),
-        )
+        d = {
+            "bufferView": self.block(a.tobytes()),
+            "componentType": 5125 if element else 5126,
+            "count": len(a),
+            "type": "SCALAR" if element else "VEC" + str(a.shape[1]),
+        }
         self.data["bufferViews"][d["bufferView"]]["target"] = 34963 if element else 34962
         if bounds:
             d.update(min=a.min(0).tolist(), max=a.max(0).tolist())
@@ -218,21 +218,21 @@ class GLB:
         if name not in self.texture_ids:
             i = self.insert(
                 "images",
-                dict(
-                    name=name,
-                    mimeType="image/png",
-                    bufferView=self.block((OUT / "Maps" / (name + ".png")).read_bytes()),
-                ),
+                {
+                    "name": name,
+                    "mimeType": "image/png",
+                    "bufferView": self.block((OUT / "Maps" / (name + ".png")).read_bytes()),
+                },
             )
-            self.texture_ids[name] = self.insert("textures", dict(source=i))
-        return dict(index=self.texture_ids[name])
+            self.texture_ids[name] = self.insert("textures", {"source": i})
+        return {"index": self.texture_ids[name]}
 
     def material(self, mat):
         if mat not in self.mat_ids:
             profile = MATERIALS[mat]
             pattern = profile["pattern"]
-            pbr = dict(roughnessFactor=profile["roughness"], metallicFactor=profile["metallic"])
-            entry = dict(name=mat, pbrMetallicRoughness=pbr, doubleSided=profile["twoSided"])
+            pbr = {"roughnessFactor": profile["roughness"], "metallicFactor": profile["metallic"]}
+            entry = {"name": mat, "pbrMetallicRoughness": pbr, "doubleSided": profile["twoSided"]}
             if pattern:
                 pbr["baseColorTexture"] = self.tex(pattern + "_Color")
                 entry["normalTexture"] = self.tex(pattern + "_Normal")
@@ -244,8 +244,8 @@ class GLB:
     def write(self):
         for (group, mat), chunks in self.model.parts.items():
             if group not in self.names:
-                idx = self.insert("meshes", dict(name=group, primitives=[]))
-                node = dict(name=group, mesh=idx)
+                idx = self.insert("meshes", {"name": group, "primitives": []})
+                node = {"name": group, "mesh": idx}
                 if group.startswith(("Wreck", "Mend")) or group in HIDDEN:
                     node["scale"] = [0, 0, 0]
                 self.names[group] = idx
@@ -254,11 +254,11 @@ class GLB:
             p, n, c, uv = [np.concatenate(x) for x in (positions, normals_, cols, tex)]
             indices = np.cumsum([0] + [len(v) for v in positions])
             f = np.concatenate([q + k for q, k in zip(faces, indices)])
-            attrs = dict(
-                POSITION=self.array(gl_axis(p), bounds=True),
-                NORMAL=self.array(gl_axis(n)),
-                COLOR_0=self.array(c),
-            )
+            attrs = {
+                "POSITION": self.array(gl_axis(p), bounds=True),
+                "NORMAL": self.array(gl_axis(n)),
+                "COLOR_0": self.array(c),
+            }
             if MATERIALS[mat]["pattern"]:
                 tangent = tangents(p, n, uv, f)
                 attrs.update(
@@ -266,9 +266,9 @@ class GLB:
                     TANGENT=self.array(np.column_stack([gl_axis(tangent[:, :3]), tangent[:, 3]])),
                 )
             self.data["meshes"][self.names[group]]["primitives"].append(
-                dict(attributes=attrs, indices=self.array(f.ravel(), True), material=self.material(mat))
+                {"attributes": attrs, "indices": self.array(f.ravel(), True), "material": self.material(mat)}
             )
-        self.data["buffers"] = [dict(byteLength=len(self.blob))]
+        self.data["buffers"] = [{"byteLength": len(self.blob)}]
         for key in ("images", "textures"):
             if not self.data[key]:
                 del self.data[key]

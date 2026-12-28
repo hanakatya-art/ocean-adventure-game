@@ -39,6 +39,26 @@ UMaterialInterface *FSurfaceLibrary::Find(const FString &Name) const
 {
     return Materials.FindRef(Name);
 }
+void FSurfaceLibrary::ApplyWeather(double Rain, double Snow)
+{
+    // Approximate the 0.5 coating on native lit materials. Preserve the original
+    // roughness map and use the same material-specific rain response as the web view.
+    const double Wet = FirstSea::Clamp(1.22 * Rain + .28 * Snow, 0., 1.);
+    if (std::abs(Wet - LastRain) < .001) return;
+    LastRain = Wet;
+    for (const auto &Finish : Finishes)
+    {
+        auto *Instance = Finish.Instance.Get();
+        if (!Instance) continue;
+        const float Film = Finish.Coat * .45f;
+        const float Coverage = Film + (1.f - Film) * Finish.Rain * float(Wet);
+        const float Dry = Finish.Roughness;
+        Instance->SetScalarParameterValue(TEXT("Roughness"),
+                                          FMath::Lerp(Dry, FMath::Min(Dry, .25f), Coverage));
+        const float Shade = 1.f - .33f * Coverage;
+        Instance->SetVectorParameterValue(TEXT("Tint"), FLinearColor(Shade, Shade, Shade));
+    }
+}
 bool FSurfaceLibrary::Load(AActor *Owner)
 {
     auto *Plain = Asset<UMaterialInterface>(TEXT("M_FirstSeaColor"));
@@ -81,6 +101,17 @@ bool FSurfaceLibrary::Load(AActor *Owner)
                               float(Profile->GetNumberField(TEXT("metallic"))), FLinearColor::White,
                               Item.Key == TEXT("Glass") ? .4f : 0.f))
             return false;
+        const float Rain = float(Profile->GetNumberField(TEXT("rain")));
+        const float Coat = float(Profile->GetNumberField(TEXT("coat")));
+        if (Rain > 0 || Coat > 0)
+        {
+            FFinish Finish;
+            Finish.Instance = Cast<UMaterialInstanceDynamic>(Find(Item.Key));
+            Finish.Roughness = float(Profile->GetNumberField(TEXT("roughness")));
+            Finish.Rain = Rain;
+            Finish.Coat = Coat;
+            Finishes.Add(Finish);
+        }
     }
     if (!Make(TEXT("Ocean"), TEXT("Beach"), .205f, .17f, FLinearColor::White, .046f)) return false;
     Make(TEXT("Ball"), TEXT(""), .52f, .42f, FLinearColor(.017f, .018f, .022f), 0);

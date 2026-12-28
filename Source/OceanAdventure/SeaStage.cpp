@@ -30,7 +30,7 @@ enum BatchIndex
 } // namespace
 void FWeather::Blend(const FWeather &Target, double Dt)
 {
-    const double Alpha = 1. - std::exp(-1.8 * Dt);
+    const double Alpha = 1. - std::exp(-2.2 * Dt);
     auto Adjust = [&](double &A, double B) { A += (B - A) * Alpha; };
     Adjust(Physics.waves, Target.Physics.waves);
     Adjust(Physics.wind, Target.Physics.wind);
@@ -65,7 +65,6 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
     Game.wind = Presets[0].Physics;
     Game.reset();
     USceneComponent *Root = Owner->GetRootComponent();
-    FSurfaceLibrary Library;
     if (!Library.Load(Owner)) return false;
     if (!Ship.Load(Owner, Root, TEXT("Windward"), Library) ||
         !Bori.Load(Owner, Ship.Root, TEXT("Bori"), Library) ||
@@ -269,6 +268,7 @@ void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye)
 void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &Weather, double Minutes,
                        int Mode)
 {
+    Library.ApplyWeather(Weather.Rain, Weather.Snow);
     Rig.evaluate(Game);
     Ship.Place(Game.ship.pose);
     Bori.Place(Rig.body);

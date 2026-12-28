@@ -119,6 +119,9 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(canvas, world.canvas);
     FIELD(canvasGoal, world.canvasGoal);
     FIELD(rudder, world.rudder);
+    FIELD(turn, s.turn / Rad);
+    FIELD(shock, s.shudder);
+    FIELD(damage, world.lastDamage);
     FIELD(steerage, world.steerage());
     FIELD(anchor, world.anchor);
     FIELD(anchorGoal, world.anchorGoal);

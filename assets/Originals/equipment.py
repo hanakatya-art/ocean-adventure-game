@@ -73,7 +73,7 @@ def cutlass():
     thickness = np.interp(t, [0, 0.79, 0.94, 1], [1, 0.93, 0.61, 0.01])
     for side in (1, -1):
 
-        def line(z, w):
+        def line(z, w, side=side):
             return np.stack(
                 [0.151 + 1.098 * t, side * w * thickness, 0.136 * t**3 - 0.041 * t + z * thickness], axis=-1
             )
