@@ -25,7 +25,7 @@ TSharedPtr<FJsonObject> Parse(const FString &Text)
 }
 template <class T> T *Asset(const FString &Name)
 {
-    const FString Object = TEXT("/Game/GeneratedSea/") + Name + TEXT(".") + Name;
+    const FString Object = TEXT("/Game/GeneratedSea/V07/") + Name + TEXT(".") + Name;
     return LoadObject<T>(nullptr, *Object);
 }
 } // namespace
@@ -43,11 +43,16 @@ bool FSurfaceLibrary::Load(AActor *Owner)
 {
     auto *Plain = Asset<UMaterialInterface>(TEXT("M_FirstSeaColor"));
     auto *Mapped = Asset<UMaterialInterface>(TEXT("M_FirstSeaPBR"));
+    auto *Foliage = Asset<UMaterialInterface>(TEXT("M_FirstSeaCanopy"));
     auto Data = Json(TEXT("Surfaces.json"));
-    if (!Plain || !Mapped || !Data) return false;
+    if (!Plain || !Mapped || !Foliage || !Data) return false;
     auto Make = [&](const FString &Name, const FString &Pattern, float Roughness, float Metallic,
                     FLinearColor Tint, float Glow) {
-        auto *M = UMaterialInstanceDynamic::Create(Pattern.IsEmpty() ? Plain : Mapped, Owner);
+        const bool Masked = Pattern == TEXT("Canopy");
+        auto *M = UMaterialInstanceDynamic::Create(Masked              ? Foliage
+                                                   : Pattern.IsEmpty() ? Plain
+                                                                       : Mapped,
+                                                   Owner);
         if (!M) return false;
         Materials.Add(Name, M);
         M->SetScalarParameterValue(TEXT("Roughness"), Roughness);
@@ -57,11 +62,13 @@ bool FSurfaceLibrary::Load(AActor *Owner)
         if (Pattern.IsEmpty()) return true;
         const FString Key = TEXT("T_") + Pattern;
         auto *Color = Asset<UTexture2D>(Key + TEXT("_Color"));
+        if (!Color) return false;
+        M->SetTextureParameterValue(TEXT("Grain"), Color);
+        if (Masked) return true;
         auto *Detail =
             Asset<UTexture2D>(Name == TEXT("Ocean") ? FString(TEXT("T_Ripples")) : Key + TEXT("_Normal"));
         auto *Surface = Asset<UTexture2D>(Key + TEXT("_Surface"));
-        if (!Color || !Detail || !Surface) return false;
-        M->SetTextureParameterValue(TEXT("Grain"), Color);
+        if (!Detail || !Surface) return false;
         M->SetTextureParameterValue(TEXT("Relief"), Detail);
         M->SetTextureParameterValue(TEXT("Surface"), Surface);
         return true;
@@ -88,7 +95,7 @@ bool FSurfaceLibrary::Load(AActor *Owner)
 
 namespace
 {
-// Read only the tightly packed streams written by assets/Originals/geometry.py.
+// Read only the tightly packed streams in the original models and new equipment.
 // Bounds are validated before reading, including the lengths of the JSON and
 // binary chunks. Do not interpret pointer-aligned glTF bytes as native structs.
 struct FStream
@@ -182,9 +189,12 @@ struct FFirstSeaFile
         const int32 N = Vertices.Count;
         if (N != Normals.Count || N != Colors.Count) return false;
         const bool Mapped = Attr->HasField(TEXT("TEXCOORD_0"));
-        if (Mapped && (!Stream(Attr->GetIntegerField(TEXT("TEXCOORD_0")), 2, UV) ||
-                       !Stream(Attr->GetIntegerField(TEXT("TANGENT")), 4, Tangent) || N != UV.Count ||
-                       N != Tangent.Count))
+        // The original canopy has masked albedo and UVs, but no normal map or tangent stream.
+        const bool HasTangent = Attr->HasField(TEXT("TANGENT"));
+        if (Mapped && (!Stream(Attr->GetIntegerField(TEXT("TEXCOORD_0")), 2, UV) || N != UV.Count))
+            return false;
+        if (HasTangent &&
+            (!Mapped || !Stream(Attr->GetIntegerField(TEXT("TANGENT")), 4, Tangent) || N != Tangent.Count))
             return false;
 
         TArray<FVector> P, Normal;
@@ -199,7 +209,7 @@ struct FFirstSeaFile
         if (Mapped)
         {
             Coords.Reserve(N);
-            Frames.Reserve(N);
+            if (HasTangent) Frames.Reserve(N);
         }
         for (int32 I = 0; I < N; I++)
         {
@@ -210,7 +220,7 @@ struct FFirstSeaFile
             if (Mapped)
             {
                 Coords.Emplace(UV.Number(I, 0), UV.Number(I, 1));
-                Frames.Emplace(Tangent.Direction(I), Tangent.Number(I, 3) > 0.f);
+                if (HasTangent) Frames.Emplace(Tangent.Direction(I), Tangent.Number(I, 3) > 0.f);
             }
         }
         for (int32 I = 0; I < Triangles.Count; I++)

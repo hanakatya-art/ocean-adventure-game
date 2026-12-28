@@ -22,7 +22,7 @@ namespace
 {
 FString PackageName(const FString &Name)
 {
-    return TEXT("/Game/GeneratedSea/") + Name;
+    return TEXT("/Game/GeneratedSea/V07/") + Name;
 }
 template <class T> T *Existing(const FString &Name)
 {
@@ -93,11 +93,13 @@ UMaterialExpressionTextureSampleParameter2D *Sample(UMaterial *Material, const T
     Node->ParameterName = FName(Key);
     return Node;
 }
-void BuildSurface(bool Mapped, UTexture2D *Base, UTexture2D *Normal, UTexture2D *Surface)
+void BuildSurface(const FString &Name, UTexture2D *Base = nullptr, UTexture2D *Normal = nullptr,
+                  UTexture2D *Surface = nullptr)
 {
-    FString Name = Mapped ? TEXT("M_FirstSeaPBR") : TEXT("M_FirstSeaColor");
     if (Existing<UMaterial>(Name)) return;
-    if (Mapped && (!Base || !Normal || !Surface)) return;
+    const bool Masked = Name == TEXT("M_FirstSeaCanopy");
+    if (Masked && !Base) return;
+    if (Name == TEXT("M_FirstSeaPBR") && (!Base || !Normal || !Surface)) return;
     UMaterial *Material = Create<UMaterial>(Name);
     Material->TwoSided = true;
     auto *Data = Material->GetEditorOnlyData();
@@ -122,26 +124,32 @@ void BuildSurface(bool Mapped, UTexture2D *Base, UTexture2D *Normal, UTexture2D 
     Emission->B.Connect(0, Light);
     Data->EmissiveColor.Connect(0, Emission);
     Data->Metallic.Connect(0, Metal);
-    if (Mapped)
+    Data->BaseColor.Connect(0, Tinted);
+    Data->Roughness.Connect(0, Rough);
+    if (Base)
     {
         auto *Albedo = Sample(Material, TEXT("Grain"), Base, SAMPLERTYPE_Color, -260);
-        auto *Detail = Sample(Material, TEXT("Relief"), Normal, SAMPLERTYPE_Normal, 458);
-        auto *ORM = Sample(Material, TEXT("Surface"), Surface, SAMPLERTYPE_Masks, 68);
         auto *Grain = Add<UMaterialExpressionMultiply>(Material, -247, -362);
         Grain->A.Connect(0, Tinted);
         Grain->B.Connect(0, Albedo);
+        Data->BaseColor.Connect(0, Grain);
+        if (Masked)
+        {
+            Material->BlendMode = BLEND_Masked;
+            Material->OpacityMaskClipValue = .31f;
+            Data->OpacityMask.Connect(4, Albedo);
+        }
+    }
+    if (Normal && Surface)
+    {
+        auto *Detail = Sample(Material, TEXT("Relief"), Normal, SAMPLERTYPE_Normal, 458);
+        auto *ORM = Sample(Material, TEXT("Surface"), Surface, SAMPLERTYPE_Masks, 68);
         auto *Finish = Add<UMaterialExpressionMultiply>(Material, -247, 143);
         Finish->A.Connect(0, Rough);
         Finish->B.Connect(2, ORM);
-        Data->BaseColor.Connect(0, Grain);
         Data->Normal.Connect(0, Detail);
         Data->Roughness.Connect(0, Finish);
         Data->AmbientOcclusion.Connect(1, ORM);
-    }
-    else
-    {
-        Data->BaseColor.Connect(0, Tinted);
-        Data->Roughness.Connect(0, Rough);
     }
     Save(Material);
 }
@@ -152,8 +160,9 @@ class FFirstSeaEditorModule final : public IModuleInterface
     void StartupModule() override
     {
         if (!GIsEditor || IsRunningCommandlet()) return;
-        IFileManager::Get().MakeDirectory(*(FPaths::ProjectContentDir() / TEXT("GeneratedSea")), true);
-        BuildSurface(false, nullptr, nullptr, nullptr);
+        IFileManager::Get().MakeDirectory(*(FPaths::ProjectContentDir() / TEXT("GeneratedSea/V07")), true);
+        BuildSurface(TEXT("M_FirstSeaColor"));
+        BuildSurface(TEXT("M_FirstSeaCanopy"), CreateMap(TEXT("Canopy_Color")));
         UTexture2D *Base = nullptr, *Relief = nullptr, *Surface = nullptr;
         for (const FString Key :
              {TEXT("Oak"), TEXT("Basalt"), TEXT("Beach"), TEXT("Metal"), TEXT("Canvas"), TEXT("Hemp")})
@@ -163,7 +172,7 @@ class FFirstSeaEditorModule final : public IModuleInterface
             Surface = CreateMap(Key + TEXT("_Surface"));
         }
         CreateMap(TEXT("Ripples"));
-        BuildSurface(true, Base, Relief, Surface);
+        BuildSurface(TEXT("M_FirstSeaPBR"), Base, Relief, Surface);
     }
 };
 IMPLEMENT_MODULE(FFirstSeaEditorModule, OceanAdventureEditor)
