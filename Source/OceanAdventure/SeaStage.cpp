@@ -218,6 +218,8 @@ void FSeaStage::Waves(const Voyage &Game, Vec Eye)
     const Vec Base{std::round(Eye.x / Step) * Step, std::round(Eye.y / Step) * Step, 0};
     Ocean->SetWorldLocation(Point(Base));
     const Vec Flow = Forward(Game.windAngle()) * (Game.clock * .023);
+    const bool OpenHatch = !Game.ship.lost() && Game.hatchOpen() > 0.;
+    const double UpZ = Game.ship.pose.vector({0, 0, 1}).z;
     double Axis[Side];
     for (int I = 0; I < Side; I++)
     {
@@ -231,11 +233,15 @@ void FSeaStage::Waves(const Voyage &Game, Vec Eye)
             Vec P{Axis[X], Axis[Y], 0};
             Vec World = P + Base;
             P.z = Game.surface(World);
+            const Vec Local = Game.ship.pose.local({World.x, World.y, P.z});
+            // Lower only the ocean vertices under the opening. The bilge has its own water mesh.
+            if (OpenHatch && UpZ > .5 && std::abs(Local.x - 1.27) < 1.82 && std::abs(Local.y) < 1.84 &&
+                Local.z < 2. && Local.z > HoldDeck - .18)
+                P.z -= (Local.z - HoldDeck + .18) / UpZ;
             Points[I] = Point(P);
             UV[I] = FVector2D(World.x * .153 - Flow.x, World.y * .153 - Flow.y);
             const double Distance = Game.distance(World);
             const double Shallow = 1. - Ease(0., 15., Distance);
-            Vec Local = Game.ship.pose.local(World);
             const double Wake = Ease(1., 6., Game.wakeSpeed()) * Ease(7., -5., Local.x) *
                                 Ease(-54., -10., Local.x) * Ease(6., 1., std::abs(Local.y));
             double White = Ease(2.8, .06, Distance) + Ease(.64, 1.32, P.z) * .61 + Wake * .72;
