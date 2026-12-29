@@ -78,8 +78,9 @@ function ocean(uniforms) {
         water +
         `void main(){
         if (opening>0.) {
+          // The inverse Three.js matrix returns Y-up ship space. Limit the cutout to the hold.
           vec3 local=(toShip*vec4(coord.x,coord.z,-coord.y,1.)).xyz;
-          if (abs(local.x-1.27)<1.82 && abs(local.y)<1.84 && local.z<2.0) discard;
+          if (abs(local.x-1.27)<1.82 && abs(local.z)<1.84 && local.y<2.0) discard;
         }
         vec3 eye=vec3(cameraPosition.x,-cameraPosition.z,cameraPosition.y);
         vec3 radiance=OA_seaRadiance(coord,normalize(eye-coord),sun,wx,env,seconds,spin,ripples,shelf,mirrorMap,camRight,camUp,camForward,hull,enemyBoat,eye,1.);
