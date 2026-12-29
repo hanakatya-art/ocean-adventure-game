@@ -1,6 +1,6 @@
 # 에셋 출처
 
-0.7은 이 프로젝트에서 제작하고 사용자가 보관한 `Bori-Play-0.5.zip`의 모델, 재질, 해저 지형과 화면 효과를 사용한다. 원본에 포함된 브라우저용 모델에서 공용 이미지를 제 위치에 복원했다. 0.6의 별도 모델 생성 코드와 결과물은 [0.6 브랜치](https://github.com/hanakatya-art/ocean-adventure-game/tree/feature/voyage-0.6/assets/Originals)에 남아 있다.
+0.8은 이 프로젝트에서 제작하고 사용자가 보관한 `Bori-Play-0.5.zip`의 모델, 재질, 해저 지형과 화면 효과를 사용한다. 원본에 포함된 브라우저용 모델에서 공용 이미지를 제 위치에 복원했다. 0.6의 별도 모델 생성 코드와 결과물은 [0.6 브랜치](https://github.com/hanakatya-art/ocean-adventure-game/tree/feature/voyage-0.6/assets/Originals)에 남아 있다.
 
 | 게임에 쓰는 파일 | 출처와 용도 |
 | --- | --- |
@@ -9,9 +9,13 @@
 | [Equipment.glb](../Content/FirstSea/Models/Equipment.glb) | [장비 생성 코드](Originals/equipment.py)와 [모델 작성 코드](Originals/geometry.py)로 제작한 검, 권총, 망원경, 표적, 망치, 판자와 발판 |
 | [Refit.glb](../Content/FirstSea/Models/Refit.glb) | [범선 부품 분리 코드](Originals/refit.py)로 원본 윈드워드호의 활대와 격자문, 갑판을 나누고 밧줄, 경첩과 손잡이를 추가 |
 | [Hold.glb](../Content/FirstSea/Models/Hold.glb) | [선창 제작 코드](Originals/hold.py)에서 직접 만든 사다리, 목재 늑골, 등불, 선창과 화물, 펌프, 파손과 배수 부품. 원래 배의 재질을 공유한다. |
+| [Angler.glb](../Content/FirstSea/Models/Angler.glb), [TideGate.glb](../Content/FirstSea/Models/TideGate.glb) | [첫 항해 소품 코드](Originals/expedition.py)로 직접 만든 대나무 낚싯대, 줄, 찌, 은빛고기, 석문과 청동 종 |
+| [돛과 깃발](../Source/OceanAdventure/SailCloth.h), [선창 수면](../tools/viewer/bilge.frag.glsl) | 원본 모델과 물결 이미지를 이용해 실행 중에 바람과 파도에 따른 변화를 계산 |
 | [화면 효과](../tools/viewer/) | 0.5의 하늘, 파도, 젖은 표면, 반사와 석양 효과를 100km 해역에 적용 |
-| [브라우저 효과음](../tools/viewer/sound.js) | 충돌, 망치질과 발사음을 실행 중 합성 |
+| [브라우저 효과음](../tools/viewer/sound.js) | 충돌, 망치질, 발사, 누수와 배수, 입질과 종소리를 실행 중 합성 |
 
 [원본 복원 코드](Originals/restore.py)는 압축 파일의 SHA-256 검증값 `421a511353e287756de55d542e30574f2ed4a63a695ca1d262a21a63ddb223cf`를 확인하고 게임을 실행하지 않고 데이터를 읽는다. 저장소에 복원본이 있으므로 실행할 때 원본 압축 파일이 필요하지 않다.
+
+0.8의 추가 모델과 효과는 이 프로젝트에서 제작했다. [항해 사료](../docs/game-design.md)는 범선 운용을 조사하는 데만 이용했다. 외부 모델, 사료의 삽화, 녹음은 게임에 포함하지 않았다.
 
 브라우저판은 Three.js를 사용한다. MIT 라이선스의 저작권 고지와 이용 조건을 HTML 안에 포함한다.
