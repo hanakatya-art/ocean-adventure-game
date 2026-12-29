@@ -8,7 +8,7 @@ Voyage world;
 DeckRig rig;
 float values[8192];
 int offset;
-const char *labels[128];
+const char *labels[192];
 int labelCount;
 void field(const char *label, double value)
 {
@@ -145,7 +145,18 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(airborne, c.airborne);
     FIELD(sprint, c.sprint);
     FIELD(moving, c.moving);
-    FIELD(deck, Deck(rig.body.p.x, rig.body.p.y));
+    FIELD(deck, world.floorAt(rig.body.p));
+    FIELD(below, c.below);
+    FIELD(inside, world.inside());
+    FIELD(firstPerson, camera.firstPerson);
+    FIELD(hatch, world.hatchOpen());
+    FIELD(climb, c.climb);
+    FIELD(ingress, world.bilge.ingress);
+    FIELD(discharge, world.bilge.discharge);
+    FIELD(depth, world.bilge.depth);
+    FIELD(strokes, world.bilge.strokes);
+    FIELD(leakNode, LimbCount + LeakStart);
+    FIELD(floodNode, LimbCount + FloodNode);
     FIELD(swing, c.swing);
     FIELD(powder, c.powder);
     FIELD(effort, c.effort);
@@ -178,6 +189,8 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     put(IslandsAt(s.pose.p));
     put(world.waveOrigin);
     put(world.currentVelocity);
+    for (double leak : world.bilge.leaks)
+        put(leak);
     for (const auto &q : rig.limbs)
         put(q);
     for (const auto &q : rig.gear)

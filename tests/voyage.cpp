@@ -22,8 +22,12 @@ void wait(Voyage &v, int frames, int keys = 0, Vec view = {})
 void use(Voyage &v, int place)
 {
     v.advance(0., 0, 0, place);
-    for (int i = 0; i < 500 && v.crew.destination != Walk; ++i)
+    for (int i = 0; i < 650 && (v.crew.destination != Walk || (v.crew.manned == Hatch && place != Hatch));
+         ++i)
         wait(v, 1);
+    if (v.crew.manned != place)
+        std::printf("station %d failed, at %d headed %d msg %d zone %d\n", place, v.crew.manned,
+                    v.crew.destination, v.notice, v.crew.patch);
     assert(v.crew.manned == place);
 }
 void crewTest()
@@ -189,6 +193,54 @@ void sailing()
     }
     std::puts("100 km chart, boundaries, swell, drift, sailing OK");
 }
+void holdTest()
+{
+    auto v = fresh();
+    use(v, Hatch);
+    wait(v, 105);
+    assert(v.crew.manned == Hatch && v.hatchOpen() == 1.);
+    wait(v, 85);
+    assert(v.crew.below && v.inside() && v.crew.foot.z == HoldDeck);
+    auto dry = v;
+    dry.advance(0, 0, 0, Pump);
+    wait(dry, 120);
+    assert(dry.crew.manned == Walk && dry.bilge.depth == 0.);
+    use(dry, Wheel);
+    assert(!dry.crew.below && dry.hatchOpen() == 0.);
+    for (int z = 0; z < ZoneCount; ++z)
+    {
+        auto damaged = v;
+        damaged.ship.holes = 1 << z;
+        damaged.ship.health = 76;
+        wait(damaged, 540);
+        assert(damaged.ship.flooding > .03 &&
+               damaged.ship.pose.p.z < damaged.surface(damaged.ship.pose.p) + .15);
+        assert(damaged.bilge.leaks[z] > 0 && damaged.bilge.depth > 0);
+        assert(InHold(damaged.workSite(z), damaged.workSite(z)));
+        use(damaged, Patch);
+        wait(damaged, 260);
+        assert(damaged.hammerHits == 3 && damaged.ship.holes == 0 && damaged.crew.below);
+        const double flooded = damaged.ship.flooding;
+        wait(damaged, 90);
+        assert(flooded > .05 && flooded == damaged.ship.flooding);
+        use(damaged, Pump);
+        wait(damaged, 480);
+        assert(!damaged.ship.flooding && damaged.crew.manned == Walk && damaged.bilge.strokes > 0);
+    }
+    auto sinking = fresh();
+    sinking.ship.holes = 1 << 2;
+    sinking.wind = {0., 0., 0., 0.};
+    wait(sinking, 1200);
+    double firstDepth = sinking.ship.pose.p.z;
+    assert(firstDepth < -.18 && !sinking.ship.lost());
+    wait(sinking, 1300);
+    assert(sinking.ship.pose.p.z < firstDepth);
+    wait(sinking, 5400);
+    assert(sinking.ship.lost() && sinking.ship.sink > .98);
+    sinking.advance(.05, 0, Restart);
+    assert(!sinking.ship.lost() && !sinking.crew.below && !sinking.ship.flooding);
+    std::puts("Hatch, below-deck navigation, ten leaks, pump, sinking and recovery OK");
+}
 void yardTest()
 {
     auto v = fresh();
@@ -288,5 +340,6 @@ int main(int argc, char **)
     repairs();
     sailing();
     yardTest();
+    holdTest();
     gunnery();
 }

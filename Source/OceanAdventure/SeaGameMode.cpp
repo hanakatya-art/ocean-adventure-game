@@ -171,6 +171,8 @@ struct FSeaRuntime
         if (Tap(EKeys::Seven)) Goal = Capstan;
         if (Tap(EKeys::Eight)) Goal = FirstGun + 1;
         if (Tap(EKeys::Nine)) Goal = FirstGun + 4;
+        if (Tap(EKeys::O)) Goal = Hatch;
+        if (Tap(EKeys::U)) Goal = Pump;
         if (Goal >= 0 || (Press & Repair)) SetMode(0);
         if (Press & (EquipBlade | EquipPistol | EquipGlass)) SetMode(0, false);
         const View Look = DeckView(Game, Mode, Pan, Tilt, Zoom);
@@ -319,7 +321,7 @@ void ASeaHUD::DrawHUD()
         Label(TEXT("N"), End - 24, Frame.Y + 6, Gold);
         return;
     }
-    if (S->Paused || G.ship.lost())
+    if (S->Paused || G.ship.sink > .96)
     {
         DrawRect(Navy, W * .5f - 152, H * .5f - 38, 304, 76);
         Label(S->Paused ? TEXT("일시정지    P 계속하기") : TEXT("침몰    R 다시 출항"), W * .5f - 112,
@@ -391,11 +393,18 @@ void ASeaHUD::DrawHUD()
                                        TEXT("돛 자동 조절"),
                                        TEXT("돛 수동 조절"),
                                        TEXT("돛 줄이기"),
-                                       TEXT("돛 모두 펼치기")};
+                                       TEXT("돛 모두 펼치기"),
+                                       TEXT("선창에 내려왔습니다"),
+                                       TEXT("갑판으로 올라왔습니다"),
+                                       TEXT("배수 완료"),
+                                       TEXT("누수를 막으세요"),
+                                       TEXT("갑판에서 사용하세요"),
+                                       TEXT("침수 중 · F 수리  U 배수"),
+                                       TEXT("침몰 위험 · U 펌프")};
         if (G.notice >= 0 && G.notice < int(UE_ARRAY_COUNT(Notes)))
             Label(Notes[G.notice], W * .5f - 65, 42, Gold);
     }
-    FString Action = TEXT("Shift 달리기   Space 점프   Z 검   X 권총   G 망원경   M 해도");
+    FString Action = TEXT("O 선창   U 배수   F 수리   Space 점프   Z 검   X 권총   G 망원경   M 해도");
     if (Crew.destination >= 0)
         Action = TEXT("이동 중   E 취소");
     else if (Crew.manned == Wheel)
@@ -416,6 +425,12 @@ void ASeaHUD::DrawHUD()
         Action = TEXT("닻 조작 중");
     else if (Crew.manned == Patch)
         Action = FString::Printf(TEXT("선체 수리   %.0f%%    E 중단"), 100. * G.repairTime);
+    else if (Crew.manned == Hatch)
+        Action = TEXT("사다리 이동 중");
+    else if (Crew.manned == Pump)
+        Action = FString::Printf(TEXT("배수 중   수심 %.0f cm   E 중단"), G.bilge.depth * 100.);
+    else if (Crew.below)
+        Action = FString::Printf(TEXT("선창 수심 %.0f cm   F 수리   U 펌프   O 갑판"), G.bilge.depth * 100.);
     else if (Crew.manned >= FirstGun)
     {
         const int Index = Crew.manned - FirstGun;

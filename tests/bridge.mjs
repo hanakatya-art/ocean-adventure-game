@@ -17,8 +17,21 @@ function modelNodes(name) {
   const glb = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
   return glb.nodes.map((node) => node.name);
 }
-const props = new Set([...modelNodes("Equipment"), ...modelNodes("Refit")]);
-for (const name of ["Stays", "WeatherDeck", "DeckGear"])
+const props = new Set([
+  ...modelNodes("Equipment"),
+  ...modelNodes("Refit"),
+  ...modelNodes("Hold"),
+]);
+for (const name of [
+  "Stays",
+  "WeatherDeck",
+  "DeckGear",
+  "Hold",
+  "OilFlame",
+  "Seaglass",
+  "Stores",
+  "Icebox",
+])
   assert(props.delete(name));
 let i = 0;
 for (const [name, n] of [
@@ -65,3 +78,29 @@ assert.equal(s.hammerHits, 3);
 assert.equal(s.wounds, 0);
 assert(s.patches);
 console.log("WebAssembly, atlas, animated nodes, crew, combat, repairs OK");
+// Recreate the player's shortcut path from the deck, including a real return shot.
+s = tick(0.1, 0, 0, 10);
+for (let step = 0; step < 20 && !s.below; ++step) s = tick(0.4);
+assert.equal(s.inside, 1);
+assert(s.deck < 0 && s.hatch === 1);
+assert(s.flood > 0 && s.depth > 0);
+for (let i = 0; i < 20 && s.ingress === 0; i++) s = tick(0.25);
+assert(s.ingress > 0);
+for (let i = 0; i < 8; i++) s = tick(0.25);
+const lastFlood = s.flood;
+s = tick(0.25, 0, 0, 11);
+for (let i = 0; i < 20 && !s.strokes; ++i) s = tick(0.25);
+assert(s.strokes > 0 && s.flood < lastFlood);
+s = tick(0.1, 0, 0, 1);
+for (let i = 0; i < 30 && s.station !== 1; ++i) s = tick(0.3);
+assert.equal(s.station, 1);
+assert.equal(s.below, 0);
+tick(0.1, 0, 32768);
+const initial = tick(0.15, 4);
+const manual = tick(0.5, 4);
+assert(
+  !manual.automatic &&
+    manual.braceMain > initial.braceMain &&
+    manual.braceFore === initial.braceFore,
+);
+console.log("Floodwater, pumping, ladder and independent yards OK");

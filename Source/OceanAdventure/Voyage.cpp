@@ -180,6 +180,9 @@ Station Spot(int place)
 }
 Station Voyage::station(int place) const
 {
+    if (place == Hatch)
+        return crew.below ? Station{{.42, -.94, HoldDeck}, 0} : Station{{.08, 0, Deck(.08, 0)}, 0};
+    if (place == Pump) return {{-2.14, 0, HoldDeck}, Pi};
     Station s = Spot(place);
     if (place < FirstGun || place >= StationCount) return s;
     int g = place - FirstGun;
@@ -293,16 +296,28 @@ void Voyage::reset()
     floatActor(ship);
     floatActor(pirate);
 }
+bool Voyage::canMove(Vec a, Vec b) const
+{
+    return crew.below ? InHold(a, b) : CanWalk(a, b);
+}
 int Voyage::nearest() const
 {
-    if (crew.airborne || crew.manned == Patch) return Walk;
+    if (crew.airborne || crew.manned == Patch || crew.manned == Hatch) return Walk;
     double best = UseRadius + 1., second = best;
     int place = Walk;
-    for (int i = 0; i < StationCount; ++i)
+    for (int i = 0; i < PlaceCount; ++i)
     {
+        if (i == Patch || (i != Hatch && (i == Pump) != crew.below)) continue;
         Vec at = station(i).at;
         double d = (at - crew.foot).flat().length();
-        if (d > UseRadius + 1.e-9 || !CanWalk(crew.foot, at)) continue;
+        if (i == Hatch)
+        {
+            if (crew.below)
+                d = Clamp((Vec{1.73, 0} - crew.foot.flat()).length() - .40, 0., d);
+            else if (std::abs(crew.foot.x - 1.27) < .84 && std::abs(crew.foot.y) < .41)
+                d = std::abs(crew.foot.y);
+        }
+        if (d > UseRadius + 1.e-9 || !canMove(crew.foot, at)) continue;
         if (d < best)
         {
             second = best;
@@ -342,12 +357,12 @@ bool Voyage::plan(Vec goal)
         from[i] = -1;
         Vec v = point(i);
         double a = (v - crew.foot.flat()).length(), b = (v - goal.flat()).length();
-        if (a < ds && CanWalk(crew.foot, v))
+        if (a < ds && canMove(crew.foot, v))
         {
             ds = a;
             start = i;
         }
-        if (b < df && CanWalk(goal, v))
+        if (b < df && canMove(goal, v))
         {
             df = b;
             finish = i;
@@ -366,8 +381,8 @@ bool Voyage::plan(Vec goal)
             int j = cur + k;
             if (j < 0 || j >= N || from[j] >= 0) continue;
             Vec n = point(j);
-            if (std::abs(n.x - p.x) > .21 || !CanWalk(p, n)) continue;
-            if (n.x != p.x && n.y != p.y && (!CanWalk(p, {n.x, p.y}) || !CanWalk(p, {p.x, n.y}))) continue;
+            if (std::abs(n.x - p.x) > .21 || !canMove(p, n)) continue;
+            if (n.x != p.x && n.y != p.y && (!canMove(p, {n.x, p.y}) || !canMove(p, {p.x, n.y}))) continue;
             from[j] = short(cur);
             queue[back++] = short(j);
         }
@@ -385,7 +400,7 @@ bool Voyage::plan(Vec goal)
 }
 void Voyage::command(int destination)
 {
-    if (crew.airborne) return;
+    if (crew.airborne || crew.manned == Hatch) return;
     if (destination == Patch && !ship.holes)
     {
         notify(Dry);
@@ -394,7 +409,14 @@ void Voyage::command(int destination)
     if (crew.manned == Patch)
     {
         if (destination == Patch) return;
-        crew.foot = PatchSpot(crew.patch);
+        crew.foot = workSite(crew.patch);
+    }
+    following = Walk;
+    if ((crew.below && destination >= Wheel && destination < StationCount) ||
+        (!crew.below && destination == Pump))
+    {
+        following = destination;
+        destination = Hatch;
     }
     crew.manned = crew.destination = Walk;
     crew.tool = EmptyHands;
@@ -411,7 +433,7 @@ void Voyage::command(int destination)
         for (int i = 0; i < ZoneCount; ++i)
             if (ship.broken(i))
             {
-                double d = (PatchSpot(i) - crew.foot).length();
+                double d = (workSite(i) - crew.foot).length();
                 if (d < best)
                 {
                     best = d;
@@ -419,10 +441,10 @@ void Voyage::command(int destination)
                 }
             }
     }
-    else if (destination < Wheel || destination >= StationCount)
+    else if (destination < Wheel || destination >= PlaceCount)
         return;
-    Vec goal = destination == Patch ? PatchSpot(crew.patch) : station(destination).at;
-    if ((goal - crew.foot).flat().length() <= UseRadius && CanWalk(crew.foot, goal))
+    Vec goal = destination == Patch ? workSite(crew.patch) : station(destination).at;
+    if ((goal - crew.foot).flat().length() <= UseRadius && canMove(crew.foot, goal))
     {
         routeIndex = 0;
         routeLength = 1;
@@ -444,7 +466,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
         resetHeld = true;
         return;
     }
-    if (ship.lost()) return;
+    if (ship.lost() || crew.manned == Hatch) return;
     if (pressed & Release)
     {
         crew.tool = EmptyHands;
@@ -461,7 +483,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
         command(Patch);
         return;
     }
-    if (destination >= Wheel && destination <= Patch)
+    if (destination >= Wheel && destination < PlaceCount)
     {
         command(destination);
         return;
@@ -488,7 +510,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
         if (crew.manned == Sheets) canvasGoal = canvasGoal > .5 ? 0 : 1;
         if (crew.manned == Walk && crew.destination == Walk)
         {
-            crew.vertical = 4.8;
+            crew.vertical = crew.below ? 1.65 : 4.8;
             crew.landing = 0;
             crew.airborne = true;
         }
@@ -534,7 +556,7 @@ void Voyage::walk(int held, Vec viewForward)
         Vec p = prev.flat();
         if (crew.destination != Walk)
         {
-            double budget = H * 3.55;
+            double budget = H * 3.55 * footing();
             while (budget > 0 && routeIndex < routeLength)
             {
                 Vec d = route[routeIndex] - p;
@@ -555,7 +577,9 @@ void Voyage::walk(int held, Vec viewForward)
                 crew.manned = crew.destination;
                 crew.destination = Walk;
                 crew.timer = 0;
-                crew.facing = crew.manned == Patch ? PatchMount(crew.patch).yaw : station(crew.manned).facing;
+                crew.facing =
+                    crew.manned == Patch ? repairMount(crew.patch).yaw : station(crew.manned).facing;
+                if (crew.manned == Hatch) crew.climb = crew.below ? 1. : 0.;
                 if (crew.manned == Capstan)
                 {
                     anchorGoal = 1. - anchorGoal;
@@ -569,16 +593,16 @@ void Voyage::walk(int held, Vec viewForward)
             double span = ray.length();
             const Vec f = span > 1.e-6 ? Vec{ray.dot(bow) / span, ray.dot(bow.left()) / span} : Vec{1, 0};
             const Vec direction = f * lon + f.left() * lat;
-            const double pace = crew.scoped ? 1.65 : 3.25 + 3.35 * crew.sprint;
+            const double pace = crew.scoped ? 1.65 : (3.25 + 3.35 * crew.sprint) * footing();
             const Vec desired = direction * (pace / Clamp(direction.length(), 1., 1.42));
             const double control = !crew.airborne ? 1. : (lon || lat) ? .14 : .019;
             crew.momentum = crew.momentum + (desired - crew.momentum) * control;
             const Vec delta = crew.momentum * H;
-            if (CanWalk(p, {p.x + delta.x, p.y}))
+            if (canMove(p, {p.x + delta.x, p.y}))
                 p.x += delta.x;
             else
                 crew.momentum.x = 0;
-            if (CanWalk(p, {p.x, p.y + delta.y}) && CanWalk(prev, {p.x, p.y + delta.y}))
+            if (canMove(p, {p.x, p.y + delta.y}) && canMove(prev, {p.x, p.y + delta.y}))
                 p.y += delta.y;
             else
                 crew.momentum.y = 0;
@@ -588,7 +612,7 @@ void Voyage::walk(int held, Vec viewForward)
                 crew.aimPitch = Clamp(std::atan2(viewForward.z, span), -.85, .68);
             }
         }
-        crew.foot = {p.x, p.y, Deck(p.x, p.y)};
+        crew.foot = {p.x, p.y, floorAt(p)};
         if (crew.airborne)
         {
             // Sailor and landing plane use the same moving frame, even in rough seas.
@@ -634,6 +658,10 @@ void Voyage::walk(int held, Vec viewForward)
     }
     else if (crew.manned == Patch)
         mend();
+    else if (crew.manned == Hatch)
+        climbLadder();
+    else if (crew.manned == Pump)
+        crew.work = 1.;
     else
         aimGun(lat, lon);
     crew.timer += H;
@@ -646,8 +674,8 @@ void Voyage::walk(int held, Vec viewForward)
 void Voyage::mend()
 {
     const int zone = crew.patch;
-    const Pose mount = PatchMount(zone);
-    const Vec rail = PatchSpot(zone);
+    const Pose mount = repairMount(zone);
+    const Vec rail = workSite(zone);
     double previous = repairTime;
     repairTime = Clamp(repairTime + H / RepairSeconds, 0., 1.);
     // Move the scaffold over the nearest open stretch of rail before lowering.
@@ -655,7 +683,7 @@ void Voyage::mend()
     Vec work = mount.global({-.565, 0, -.68});
     Vec outside{rail.x, (zone < 5 ? 1. : -1.) * (Beam(rail.x) + .98), rail.z + .47};
     Vec top = rail + (outside - rail) * over + Vec{0, 0, .92 * std::sin(Pi * over)};
-    crew.foot = top + (work - top) * lower;
+    crew.foot = crew.below ? work : top + (work - top) * lower;
     crew.work = HammerBeat(repairTime);
     for (double hit : {.45, .58, .71})
     {
@@ -673,7 +701,6 @@ void Voyage::mend()
         ship.holes &= ~(1 << zone);
         ship.patches |= 1 << zone;
         ship.health = Clamp(ship.health + 23, 1., 100.);
-        ship.flooding = Clamp(ship.flooding - .32, 0., 1.);
         notify(Patched);
         command(Walk);
     }
@@ -766,6 +793,11 @@ void Voyage::swingBlade()
 }
 void Voyage::wield(int pressed, Vec viewForward, Vec viewEye)
 {
+    if (crew.below)
+    {
+        notify(UseAbove);
+        return;
+    }
     if (pressed & (EquipBlade | EquipPistol | EquipGlass))
     {
         Tool next = (pressed & EquipBlade) ? Cutlass : (pressed & EquipPistol) ? Flintlock : Spyglass;
@@ -967,15 +999,13 @@ void Voyage::floatActor(Actor &hull)
     if (hull.lost()) hull.sink = Clamp(hull.sink + H / 6.5, 0, 1);
     Pose &pose = hull.pose;
     auto sample = [&](double x, double y) { return surface(pose.p + Rotate({x, y}, pose.yaw)); };
-    int low = 0;
-    for (int i = 0; i < ZoneCount; ++i)
-        if (hull.broken(i)) low += i < 5 ? 1 : -1;
-    pose.p.z = (2 * sample(0, 0) + sample(-5, 0) + sample(5, 0)) * .25 - hull.flooding * 1.48 -
-               30 * hull.sink * hull.sink;
-    pose.pitch = std::atan((sample(7, 0) - sample(-7, 0)) / 14.) * .92 + hull.pitch - .47 * hull.sink;
+    const bool ours = &hull == &ship;
+    pose.p.z = (2 * sample(0, 0) + sample(-5, 0) + sample(5, 0)) * .25 -
+               hull.flooding * (1.42 + .55 * hull.flooding) - 30 * hull.sink * hull.sink;
+    pose.pitch = std::atan((sample(7, 0) - sample(-7, 0)) / 14.) * .92 + hull.pitch - .47 * hull.sink +
+                 (ours ? bilge.bow : 0.);
     pose.roll = std::atan((sample(0, 2.8) - sample(0, -2.8)) / 5.6) * .75 - wind.cyclone * .067 + hull.roll -
-                .047 * Clamp(low, -3, 3) - hull.turn * .24 + .88 * hull.sink +
-                (&hull == &ship ? trim.heel : 0.);
+                hull.turn * .24 + .88 * hull.sink + (ours ? trim.heel + bilge.list : 0.);
 }
 
 void Voyage::damage(Actor &hull, Vec at, double amount, bool ram)
@@ -988,7 +1018,8 @@ void Voyage::damage(Actor &hull, Vec at, double amount, bool ram)
     const int zone = section + (local.y < 0 ? 5 : 0);
     double previous = hull.health;
     hull.health = Clamp(previous - std::round(amount), 0., 100.);
-    if (!ram || amount >= 7.)
+    if (&hull == &pirate && hull.health <= 0.) hull.destroyed = true;
+    if (!ram || amount >= 7. || hull.health <= 0.)
     {
         hull.holes |= 1 << zone;
         hull.patches &= ~(1 << zone);
@@ -1305,15 +1336,14 @@ void Voyage::step(int held, Vec viewForward)
             messageTime = 0;
         }
         sail();
-        int holes = wounds();
-        ship.flooding = Clamp(ship.flooding + H * (holes ? .009 * holes : -.045), 0., 1.);
+        flooding();
     }
     fight();
     if (ship.lost())
     {
         ship.velocity = {};
         ship.turn = 0;
-        if (crew.manned == Patch) crew.foot = PatchSpot(crew.patch);
+        if (crew.manned == Patch) crew.foot = workSite(crew.patch);
         crew.destination = crew.manned = Walk;
         crew.tool = EmptyHands;
         crew.scoped = false;

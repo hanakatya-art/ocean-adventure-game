@@ -52,7 +52,10 @@ enum Place
     Sheets = 1,
     Capstan = 2,
     FirstGun = 3,
-    Patch = 9
+    Patch = 9,
+    Hatch,
+    Pump,
+    PlaceCount
 };
 enum Button
 {
@@ -119,7 +122,14 @@ enum Notice
     BracesFree,
     BracesSet,
     ShortSail,
-    FullSail
+    FullSail,
+    BelowDeck,
+    BackOnDeck,
+    PumpDry,
+    PumpClear,
+    UseAbove,
+    TakingWater,
+    AbandonShip
 };
 enum ParticleKind
 {
@@ -139,6 +149,11 @@ Station Spot(int place);
 Vec GunPivot(int g);
 Vec PatchSpot(int zone);
 Pose PatchMount(int zone);
+constexpr double HoldDeck = -.72, LadderTime = 2.95;
+Pose Breach(int zone);
+double HoldWidth(double x);
+bool InHold(Vec a, Vec b, double radius = .31);
+double PumpAngle(double phase);
 Pose PracticeTarget();
 Pose IslandsAt(Vec world);
 Vec IslandPoint(const Pose &group, Vec local);
@@ -153,7 +168,8 @@ struct Actor
            shudder = 0;
     int holes = 0, lastWound = -1, patches = 0;
     bool broken(int i) const { return (holes & (1 << i)) != 0; }
-    bool lost() const { return health <= 0 || flooding >= 1; }
+    bool destroyed = false;
+    bool lost() const { return destroyed || flooding >= 1.; }
 };
 struct Round
 {
@@ -172,9 +188,17 @@ struct Sailor
     Vec foot{-2.10, 0, 2.04}, momentum;
     double facing = -2.64, gait = 0, moving = 0, work = 0, timer = 0, pushPhase = 0, effort = 0;
     double sprint = 0, vertical = 0, landing = 0, swing = 0, powder = 0, aimPitch = 0;
-    bool airborne = false, bladeHit = false, scoped = false;
+    bool airborne = false, bladeHit = false, scoped = false, below = false;
+    double climb = 0;
     Tool tool = EmptyHands;
     int manned = Walk, destination = Walk, patch = -1;
+};
+struct Bilge
+{
+    double leaks[ZoneCount]{};
+    double ingress = 0, discharge = 0, phase = 0, depth = 0, across = 0, along = 0, list = 0, bow = 0;
+    int strokes = 0;
+    double height(double x, double y) const { return HoldDeck + depth + x * along + y * across; }
 };
 struct Climate
 {
@@ -199,6 +223,7 @@ class Voyage
     Sailor crew;
     Climate wind;
     SailTrim trim;
+    Bilge bilge;
     Vec currentVelocity, waveOrigin;
     double clock = 0, spin = 0, canvas = 0, canvasGoal = 0, rudder = 0, anchor = 0, anchorGoal = 0, drive = 0;
     double reload[6]{}, aim[6]{}, elevation[6]{};
@@ -217,6 +242,12 @@ class Voyage
     Station station(int place) const;
     int nearest() const;
     int wounds() const;
+    bool inside() const;
+    double floorAt(Vec p) const { return crew.below ? HoldDeck : Deck(p.x, p.y); }
+    double hatchOpen() const;
+    double footing() const;
+    Pose repairMount(int zone) const;
+    Vec workSite(int zone) const;
     double speed() const { return ship.velocity.flat().length(); }
     double headway() const;
     double wakeSpeed() const { return Clamp(headway(), 0., speed()); }
@@ -238,10 +269,14 @@ class Voyage
     double accumulator = 0, ramTimer = 0, boundaryTimer = 0, recoil = 0;
     unsigned seed = 1341;
     bool resetHeld = false;
+    int following = Walk;
     int taps = 0, approachKeys = 0, spare = 0, routeLength = 0, routeIndex = 0;
     Vec route[140]{};
     void step(int held, Vec viewForward);
+    bool canMove(Vec a, Vec b) const;
     bool plan(Vec destination);
+    void climbLadder();
+    void flooding();
     void command(int destination);
     void input(int held, int pressed, int destination, Vec viewForward, Vec viewEye);
     void walk(int held, Vec viewForward);

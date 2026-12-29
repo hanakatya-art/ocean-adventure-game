@@ -36,6 +36,7 @@ export function compile() {
       "bridge.cpp",
       "../../Source/OceanAdventure/Voyage.cpp",
       "../../Source/OceanAdventure/Sailing.cpp",
+      "../../Source/OceanAdventure/Hold.cpp",
       "../../Source/OceanAdventure/DeckRig.cpp",
       "-o",
       out,

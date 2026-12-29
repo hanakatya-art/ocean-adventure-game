@@ -153,6 +153,11 @@
           <button data-key="L" id="tack" title="뱃머리를 맞바람 너머로 돌리기"><kbd>L</kbd><span></span></button>
         </div>
       </aside>
+      <aside id="bilgeInfo" class="glass" aria-label="선창 침수" hidden>
+        <div class="rig-title"><strong id="hullWork"></strong><span id="pumping"></span></div>
+        <div class="row bilgeGauge"><div class="track"><div id="rising"></div></div><b id="depth"></b></div>
+        <button data-key="U"><kbd>U</kbd><span id="pumpName">물 빼기</span></button>
+      </aside>
       <div id="markers"></div>
       <div id="goal" class="glass" hidden></div>
       <nav id="equipment" class="glass" aria-label="장비와 항해도"></nav>
@@ -248,7 +253,7 @@
             <p>
               <b>파손</b
               ><span
-                ><kbd>V</kbd>로 선체를 살펴보고 <kbd>F</kbd>로 파손된 곳까지 가서 수리합니다. 침몰하면
+                ><kbd>V</kbd> 선체 · <kbd>O</kbd> 선창 출입 · <kbd>F</kbd> 구멍 막기 · <kbd>U</kbd> 배수. 침몰하면
                 <kbd>R</kbd>로 다시 출항합니다. 항해 중에는 1.25초간 누르세요.</span
               >
             </p>

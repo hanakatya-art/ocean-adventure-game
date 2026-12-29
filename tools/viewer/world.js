@@ -26,7 +26,12 @@ function footShadow(boat) {
   disc.rotation.x = -Math.PI / 2;
   boat.add(disc);
   return (s) => {
-    disc.visible = !s.lost && s.station !== 9 && !s.scoped;
+    disc.visible =
+      !s.lost &&
+      s.station !== 9 &&
+      s.station !== 10 &&
+      !s.scoped &&
+      !s.firstPerson;
     const h = Math.max(0, s.body[2] - s.deck);
     disc.material.uniforms.strength.value = 0.68 / (1 + 2 * h);
     disc.position.set(s.body[0], s.deck + 0.018, -s.body[1]);
@@ -65,7 +70,7 @@ export function world(canvas, assets, s0) {
     ...assets.models.Refit.children,
   ])
     (limbs.has(part.name) ? hero : boat).add(part);
-  boat.add(hero);
+  boat.add(hero, assets.models.Hold);
   const group = new T.Group();
   group.add(Reefs);
   for (const [name, [x, y]] of Object.entries(SEA_DATA.layout)) {
@@ -101,7 +106,8 @@ export function world(canvas, assets, s0) {
     applyPose(enemy, s.enemy);
     applyPose(hero, s.body);
     applyPose(group, s.group);
-    hero.visible = !(s.scoped && opt.mode === 0) && s.sink < 0.9;
+    hero.visible =
+      !((s.scoped || s.firstPerson) && opt.mode === 0) && s.sink < 0.9;
     enemy.visible =
       s.enemySink < 1 &&
       Math.hypot(s.eye[0] - s.enemy[0], s.eye[1] - s.enemy[1]) < 1800;
@@ -123,12 +129,13 @@ export function world(canvas, assets, s0) {
     }
     camera.aspect = w / h;
     const close = opt.mode === 0 && !s.lost;
-    const precise = close && (s.tool === 2 || s.scoped);
+    const precise =
+      close && (s.tool === 2 || s.scoped || s.inside || s.station === 10);
     const ratio = Math.max(1, s.minAspect / camera.aspect);
     const tangent = Math.tan((s.fov * Math.PI) / 360) * ratio;
     const limit = Math.min(1.11, tangent);
     camera.fov = (360 / Math.PI) * Math.atan(limit);
-    camera.near = close ? 0.1 : 0.15;
+    camera.near = s.inside && close ? 0.052 : close ? 0.1 : 0.15;
     target.set(s.focus[0], s.focus[2], -s.focus[1]);
     desiredEye.set(s.eye[0], s.eye[2], -s.eye[1]);
     if (!precise)
@@ -189,7 +196,7 @@ export function world(canvas, assets, s0) {
       true,
     );
   }
-  return { update, forward, stationPoint };
+  return { update, forward, stationPoint, project };
 }
 function pixelRatio(q) {
   return Math.min(

@@ -5,8 +5,7 @@ import struct
 from pathlib import Path
 
 import numpy as np
-
-from geometry import Model, OUT
+from geometry import OUT, Model
 
 SOURCE = OUT / "Models" / "Windward.glb"
 

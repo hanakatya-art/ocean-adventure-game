@@ -8,6 +8,7 @@
 | [섬과 암초](../Content/FirstSea/Models/), [Hazards.bin](../Content/FirstSea/Hazards.bin), [재질과 수심 이미지](../Content/FirstSea/Maps/) | 0.5 해역, 해도와 충돌 판정, 목재, 금속, 직물, 지형과 물결 |
 | [Equipment.glb](../Content/FirstSea/Models/Equipment.glb) | [장비 생성 코드](Originals/equipment.py)와 [모델 작성 코드](Originals/geometry.py)로 제작한 검, 권총, 망원경, 표적, 망치, 판자와 발판 |
 | [Refit.glb](../Content/FirstSea/Models/Refit.glb) | [범선 부품 분리 코드](Originals/refit.py)로 원본 윈드워드호의 활대와 격자문, 갑판을 나누고 밧줄, 경첩과 손잡이를 추가 |
+| [Hold.glb](../Content/FirstSea/Models/Hold.glb) | [선창 제작 코드](Originals/hold.py)에서 직접 만든 사다리, 목재 늑골, 등불, 선창과 화물, 펌프, 파손과 배수 부품. 원래 배의 재질을 공유한다. |
 | [화면 효과](../tools/viewer/) | 0.5의 하늘, 파도, 젖은 표면, 반사와 석양 효과를 100km 해역에 적용 |
 | [브라우저 효과음](../tools/viewer/sound.js) | 충돌, 망치질과 발사음을 실행 중 합성 |
 

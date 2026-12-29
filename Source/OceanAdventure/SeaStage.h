@@ -26,7 +26,8 @@ struct FSeaStage
   private:
     TArray<uint8> Chart;
     FSurfaceLibrary Library;
-    FSeaModel Ship, Corsair, Bori, Islands[4];
+    FSeaModel Ship, Corsair, Bori, Hold, Islands[4];
+    UPointLightComponent *Lanterns[4]{};
     USceneComponent *Archipelago = nullptr;
     FirstSea::DeckRig Rig;
     UProceduralMeshComponent *Ocean = nullptr;
@@ -43,6 +44,6 @@ struct FSeaStage
     UInstancedStaticMeshComponent *Effects[Batches]{};
     TArray<FTransform> Instances[Batches];
     void Waves(const FirstSea::Voyage &Game, FirstSea::Vec Eye);
-    void Spray(const FirstSea::Voyage &Game, const FWeather &Weather, FirstSea::Vec Eye);
+    void Spray(const FirstSea::Voyage &Game, const FWeather &Weather, FirstSea::Vec Eye, bool Inside);
 };
 } // namespace FirstSeaUE

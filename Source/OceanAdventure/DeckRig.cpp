@@ -124,7 +124,7 @@ void DeckRig::gunner(const Voyage &v, int gun, double reach)
 void DeckRig::carpenter(const Voyage &v)
 {
     const auto &c = v.crew;
-    const Pose mount = PatchMount(c.patch);
+    const Pose mount = v.repairMount(c.patch);
     const double t = v.repairTime, hit = c.work, lift = Ease(.22, .365, t);
     const double brace = Ease(.19, .29, t) * (1. - Ease(.735, .80, t));
     const double ready = Ease(.305, .37, t) * (1. - Ease(.735, .79, t));
@@ -151,14 +151,14 @@ void DeckRig::carpenter(const Voyage &v)
     if (ready > 0.)
         limbs[MalletNode] = {limbs[3].global({.136, -.397, .526}), .29 * (1. - hit), .65 * (1. - hit),
                              .72 * (1. - hit)};
-    if (t > .059 && t < .941) limbs[StageNode] = {};
+    if (!c.below && t > .059 && t < .941) limbs[StageNode] = {};
     for (int i = 0; i < 2; ++i)
     {
         double side = i ? -1. : 1.;
         Pose &boot = limbs[4 + i];
         boot = Pivot({0, side * .135, .10}, .21 * side * brace, -.06 * side * hit);
         boot.p = boot.p + Vec{.086 * side * brace, .060 * side * brace, -.006};
-        if (t <= .059 || t >= .941) continue;
+        if (c.below || t <= .059 || t >= .941) continue;
         Vec knot{0., side * .655, .29};
         Vec hook = mount.global({.158, side * .81, 0});
         hook.y = (c.patch < 5 ? 1. : -1.) * Beam(hook.x);
@@ -196,7 +196,7 @@ void DeckRig::deckhand(const Voyage &v)
     double t = v.clock;
     double stride = c.airborne ? 0. : c.moving, run = c.sprint * stride;
     double swing = std::sin(c.gait) * stride, pulse = std::sin(t * 2.45);
-    double jump = c.airborne ? Clamp((c.foot.z - Deck(c.foot.x, c.foot.y)) * 2., .14, 1.) : 0.;
+    double jump = c.airborne ? Clamp((c.foot.z - v.floorAt(c.foot)) * 2., .14, 1.) : 0.;
     double slash = c.swing > 0. ? .24 * (v.handTool().yaw + .29) : 0.;
     int station = c.manned;
     bool working = station >= 0;
@@ -287,7 +287,43 @@ void DeckRig::rigging(const Voyage &v)
     gear[15] = lateen;
     run(16, lateen.global(Vec{-12.13, .66, 6.55} * scale), {-10, .18, 4.89});
     run(17, lateen.global(Vec{-5.87, -.51, 7.4} * scale), {-6.97, -.5, 4.21});
-    gear[GratingNode] = {};
+    gear[GratingNode] = Pivot({2.11, 0, 2.224}, 0, -1.58 * v.hatchOpen());
+}
+void DeckRig::hold(const Voyage &v)
+{
+    const auto &c = v.crew;
+    const auto &bilge = v.bilge;
+    gear[HandleNode] = Pivot({-3.20, 0, .18}, 0, PumpAngle(bilge.phase));
+    gear[FloodNode] =
+        bilge.depth <= .0001
+            ? Hidden()
+            : Pose{{0, 0, HoldDeck + bilge.depth}, 0, std::atan(bilge.along), std::atan(bilge.across)};
+    for (int i = 0; i < ZoneCount; ++i)
+    {
+        const bool fixing = c.manned == Patch && c.patch == i && v.repairTime >= .765;
+        gear[LeakStart + i] = v.ship.broken(i) && !fixing ? Breach(i) : Hidden();
+        gear[PlugStart + i] = (v.ship.patches & (1 << i)) || fixing ? Breach(i) : Hidden();
+    }
+    if (c.manned != Hatch && c.manned != Pump) return;
+    const bool pump = c.manned == Pump;
+    const double weight = pump ? .5 - .5 * std::sin(2. * Pi * bilge.phase) : c.work;
+    const double beat = pump ? weight : std::sin(9. * Pi * c.climb);
+    const double lean = pump ? .085 + .28 * weight : .15 * weight;
+    limbs[0] = Pivot({0, 0, .5}, 0, -lean, .055 * beat);
+    limbs[0].p.z -= .078 * weight;
+    limbs[1] = Pivot({0, 0, 1.057}, .06 * beat, pump ? -.12 * beat : -.085 * beat, -.08 * beat);
+    limbs[1].p = limbs[1].p + limbs[0].global({0, 0, 1.057}) - Vec{0, 0, 1.057};
+    for (int i = 0; i < 2; ++i)
+    {
+        double side = i ? -1. : 1.;
+        const Vec hands = pump ? body.local(gear[HandleNode].global({-2.475, -.224 * side, .18}))
+                               : Vec{.34, side * .294, .90 + side * beat * .244};
+        Grip(limbs[8 + i], limbs[2 + i], limbs[0], side, hands, pump ? 1. : weight);
+        const double reach = pump ? .26 * weight : (.44 - .43 * side * beat) * weight;
+        limbs[4 + i] = Pivot({0, side * .13, .41}, 0, reach);
+        limbs[4 + i].p.x += (pump ? .075 * side : .11) * weight;
+        limbs[4 + i].p.z += pump ? 0. : .18 * reach;
+    }
 }
 void DeckRig::evaluate(const Voyage &v)
 {
@@ -322,6 +358,7 @@ void DeckRig::evaluate(const Voyage &v)
     raider[1] = v.carriagePose(1, true);
     RollTrucks(raider + 2, raider[1], 1);
     rigging(v);
+    hold(v);
 }
 View DeckView(const Voyage &v, int mode, double azimuth, double elevation, double zoom)
 {
@@ -331,6 +368,59 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     double fov = 48.;
     bool close = mode == 0 && !v.ship.lost();
     double minAspect = close ? .74 : mode == 8 ? .90 : mode == 6 ? .91 : mode < 3 || mode >= 7 ? 1.05 : 1.45;
+    if (close && c.manned == Hatch)
+    {
+        Vec look = {1.26, 0, c.foot.z + .76};
+        Vec camera = v.inside() ? Vec{-.41, -1.57, 1.16} : Vec{-.40, -1.7, 5.78};
+        return {b.global(camera), b.global(look), 62., 1.03};
+    }
+    if (close && c.below)
+    {
+        double yaw = azimuth;
+        double boom = 3.28;
+        if (c.manned == Patch)
+        {
+            const double direction = c.foot.x > 0 ? 1. : -1.;
+            yaw = c.facing - direction * (c.patch < 5 ? 1. : -1.) * 1.065 + azimuth;
+            boom = 2.78;
+        }
+        if (c.manned == Pump)
+        {
+            yaw = 1.41 + azimuth;
+            boom = 2.19;
+        }
+        const Vec dir = Forward(yaw);
+        // Trace the boom in ship coordinates. When backed into a wall the
+        // sailor can still see and turn from eye level without removing ribs.
+        const Vec pivot = c.foot.flat();
+        double requested = boom * zoom, span = requested;
+        if (!InHold(pivot, pivot - dir * span, .14))
+        {
+            double lo = 0., hi = span;
+            for (int i = 0; i < 9; ++i)
+            {
+                const double mid = (lo + hi) * .5;
+                if (InHold(pivot, pivot - dir * mid, .14))
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            span = lo;
+        }
+        if (span < 1.20)
+        {
+            Vec eye = c.foot + Vec{0, 0, 1.44};
+            Vec look = eye + dir + Vec{0, 0, -std::tan(Clamp(.12 + elevation, -.84, .93))};
+            return {b.global(eye), b.global(look), 76., .7, true};
+        }
+        const double lookUp = Clamp(elevation, -.82, 1.15);
+        Vec focus = c.foot + Vec{0, 0, 1.02 - .80 * lookUp};
+        Vec eye = pivot - dir * span;
+        eye.z = Clamp(1.22 + lookUp * .81, Clamp(v.bilge.depth + HoldDeck + .21, .02, 1.51), 1.54);
+        if (c.manned == Walk) focus = focus + dir.left() * (.735 * Ease(1.3, 2.9, span));
+        if (c.manned == Patch || c.manned == Pump) focus = focus + Forward(c.facing) * .44 - Vec{0, 0, .13};
+        return {b.global(eye), b.global(focus), Clamp(76. + (2.8 - span) * 9., 62., 86.), .70};
+    }
     if (close && (c.scoped || c.tool == Flintlock))
     {
         double yaw = b.yaw + std::atan2(2.83, 4.15) + azimuth, pitch = Clamp(-.042 - elevation, -.85, .68);

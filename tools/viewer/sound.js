@@ -1,6 +1,8 @@
 // Original one-shot effects. Audio is created only when the player enables it.
 export function sound() {
-  let ctx, buffer;
+  let ctx,
+    buffer,
+    nextRush = 0;
   const counters = {};
   function toggle(active) {
     if (!active) {
@@ -44,6 +46,21 @@ export function sound() {
     node.stop(at + length);
   }
   function update(s, enabled) {
+    if (
+      ctx &&
+      enabled &&
+      s.inside &&
+      s.ingress > 0 &&
+      ctx.currentTime >= nextRush
+    ) {
+      noise(
+        1600 + 500 * Math.sin(s.time),
+        1.35,
+        0.034 + Math.min(0.075, s.ingress),
+        440,
+      );
+      nextRush = ctx.currentTime + 0.36;
+    }
     for (const name of [
       "volleys",
       "enemyShots",
@@ -53,6 +70,7 @@ export function sound() {
       "pistolShots",
       "hammerHits",
       "practiceHits",
+      "strokes",
     ]) {
       const play = s[name] > counters[name];
       counters[name] = s[name];
@@ -60,6 +78,10 @@ export function sound() {
       if (name === "hammerHits" || name === "practiceHits") {
         hit(440, 0.14, 0.175);
         noise(3900, 0.14, 0.14, 840);
+      }
+      if (name === "strokes") {
+        hit(128, 0.24, 0.09);
+        noise(1650, 0.52, 0.06, 180);
       }
       if (name === "swings") noise(3660, 0.35, 0.146, 180);
       if (name === "hits") {

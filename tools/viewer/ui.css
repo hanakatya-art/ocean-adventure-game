@@ -1531,7 +1531,7 @@ button.primary kbd {
   #sailTrim {
     width: 190px;
     padding: 10px;
-    top: calc(var(--edge) + 140px);
+    top: calc(var(--edge) + 174px);
   }
   #sailTrim svg {
     width: 78px;
@@ -1557,7 +1557,7 @@ button.primary kbd {
     display: none;
   }
   #sailTrim {
-    top: calc(var(--edge) + 120px);
+    top: calc(var(--edge) + 140px);
   }
   .rig-buttons kbd {
     display: none;
@@ -1627,4 +1627,125 @@ button.primary kbd {
   #sailTrim .rig-buttons button {
     font-size: 10px;
   }
+}
+
+#bilgeInfo {
+  position: absolute;
+  left: var(--edge);
+  top: calc(var(--edge) + 174px);
+  width: 212px;
+  padding: 12px;
+  border-radius: 18px;
+}
+#bilgeInfo .rig-title {
+  color: var(--gold);
+}
+#bilgeInfo .rig-title span {
+  color: var(--muted);
+}
+#bilgeInfo button {
+  border: 1px solid #83ded889;
+  width: 100%;
+  color: var(--sea);
+}
+#bilgeInfo button kbd {
+  background: #16333c;
+}
+.bilgeGauge {
+  margin: 10px 0;
+  color: var(--sea);
+}
+.bilgeGauge .track {
+  flex: 1;
+  height: 7px;
+  margin: 0;
+}
+#rising {
+  height: 100%;
+  background: currentColor;
+}
+#bilgeInfo.danger :is(.rig-title, .bilgeGauge) {
+  color: var(--warn);
+}
+#bilgeInfo.compact {
+  left: auto;
+  right: var(--edge);
+  top: calc(var(--edge) + 62px);
+}
+#bilgeInfo.compact .rig-title,
+#bilgeInfo.compact .bilgeGauge {
+  display: none;
+}
+#bilgeInfo.compact {
+  width: 133px;
+  padding: 4px;
+}
+#ui.inHold #telemetry,
+#ui.inHold
+  #equipment
+  button:is([data-key="G"], [data-key="X"], [data-key="Z"]) {
+  display: none;
+}
+#ui.inHold #bilgeInfo {
+  top: calc(var(--edge) + 100px);
+}
+#ui.inHold #vignette {
+  background: radial-gradient(
+    ellipse,
+    transparent 41%,
+    #0f070338 90%,
+    #1c120961
+  );
+}
+@media (max-width: 760px), (max-height: 600px) {
+  #bilgeInfo {
+    width: 154px;
+    padding: 8px;
+    top: calc(var(--edge) + 144px);
+    font-size: 11px;
+  }
+  #bilgeInfo .rig-title span {
+    font-size: 10px;
+  }
+  #ui.inHold #bilgeInfo {
+    top: calc(var(--edge) + 80px);
+  }
+  .bilgeGauge {
+    margin: 5px 0;
+  }
+  #bilgeInfo button {
+    min-height: 29px;
+  }
+}
+@media (max-height: 500px), (max-width: 470px) {
+  #bilgeInfo {
+    width: 137px;
+    top: calc(var(--edge) + 95px);
+  }
+  #ui.inHold #bilgeInfo {
+    top: calc(var(--edge) + 62px);
+  }
+  #bilgeInfo .rig-title {
+    display: none;
+  }
+}
+
+#ui.sinking
+  :is(
+    #telemetry,
+    #walkHint,
+    #sideHint,
+    #equipment,
+    #deck,
+    #pad,
+    #enemyTag,
+    #navigation,
+    .hull,
+    #tools,
+    #markers
+  ) {
+  display: none;
+}
+#ui.sinking #readout {
+  color: var(--warn);
 }

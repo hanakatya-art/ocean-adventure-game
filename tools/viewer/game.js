@@ -48,6 +48,7 @@ export async function voyage(bytes, hazards) {
     for (const key of ["ship", "enemy", "body", "group"]) s[key] = take(9);
     s.origin = take(3);
     s.current = take(3);
+    s.leaks = take(10);
     s.parts = many(s.limbCount + s.gearCount + s.raiderCount, 9);
     for (const key of ["eye", "focus", "muzzle", "enemyMuzzle"])
       s[key] = take(3);

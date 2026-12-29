@@ -99,6 +99,23 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
             Parent.Nodes.Add(Part.Key, Part.Value);
         }
     }
+    if (!Hold.Load(Owner, Ship.Root, TEXT("Hold"), Library)) return false;
+    for (const auto &Part : Hold.Nodes)
+    {
+        if (Ship.Nodes.Contains(Part.Key)) return false;
+        Ship.Nodes.Add(Part.Key, Part.Value);
+    }
+    constexpr Vec Wick[] = {{-6.2, -1.08, 1.45}, {-2.44, 1.16, 1.42}, {2.36, 1.55, 1.43}, {5.93, 1.05, 1.45}};
+    for (int I = 0; I < 4; ++I)
+    {
+        auto *Light = Lanterns[I] = Component<UPointLightComponent>(Owner, Hold.Root);
+        Light->SetRelativeLocation(Point(Wick[I]));
+        Light->SetCastShadows(false);
+        Light->SetAttenuationRadius(480.f);
+        Light->SetLightColor(FLinearColor(1.f, .51f, .19f));
+        Light->SetIntensity(650.f);
+    }
+    if (auto *Case = Hold.Nodes.FindRef(TEXT("Icebox"))) Case->SetVisibility(false);
     Archipelago = Component<USceneComponent>(Owner, Root);
     const FString Keys[] = {TEXT("BellRock"), TEXT("Crescent"), TEXT("Needles"), TEXT("Reefs")};
     for (int I = 0; I < 4; I++)
@@ -208,7 +225,7 @@ void FSeaStage::Waves(const Voyage &Game, Vec Eye)
     else
         Ocean->UpdateMeshSection(0, Points, Normals, UV, WaterColor, Tangents);
 }
-void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye)
+void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye, bool Inside)
 {
     for (auto &Batch : Instances)
         Batch.Reset();
@@ -243,8 +260,29 @@ void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye)
             break;
         }
     }
+    if (Inside)
+    {
+        for (int Zone = 0; Zone < ZoneCount; ++Zone)
+        {
+            const double Rate = Game.bilge.leaks[Zone];
+            if (Rate <= 0.) continue;
+            const Pose Hole = Breach(Zone);
+            const double Level = Game.bilge.height(Hole.p.x, Hole.p.y);
+            const double Height = Clamp(Hole.p.z + .055 - Level, 0., 1.1);
+            const double Range = Clamp((.95 + 104. * Rate) * std::sqrt(2. * Height / Gravity), 0., 1.43);
+            for (int J = 0; J < 48; ++J)
+            {
+                double Phase = Game.clock * 2.1 + J / 48.;
+                Phase -= std::floor(Phase);
+                Vec P = Hole.global(
+                    {-Range * Phase, .075 * std::sin(2.4 * J + Game.clock), .055 - Height * Phase * Phase});
+                if (Height < .03) P.z = Level + .063 * std::sin(J + Game.clock * 11.);
+                Add(FoamBatch, Game.ship.pose.global(P), FVector(.064 + .031 * Phase));
+            }
+        }
+    }
     const bool Snow = Weather.Snow > .32;
-    const int Amount = int(573. * Weather.Rain + 410. * Weather.Snow);
+    const int Amount = Inside ? 0 : int(573. * Weather.Rain + 410. * Weather.Snow);
     const Vec Wind = Forward(Game.windAngle()) * Weather.Physics.wind * (Snow ? .16 : .68);
     const Vec Fall = Wind - Vec{0, 0, Snow ? 1.8 : 22.};
     auto Loop = [](double A) { return A - 32. * (std::floor(A / 32.) + .5); };
@@ -283,7 +321,11 @@ void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &W
     Bori.Place(Rig.body);
     Corsair.Place(Game.pirate.pose);
     Archipelago->SetRelativeTransform(Transform(IslandsAt(Game.ship.pose.p)));
-    Bori.Root->SetHiddenInGame((Game.crew.scoped && Mode == 0) || Game.ship.sink > .91, true);
+    const bool Inside = Mode == 0 && Game.inside();
+    Bori.Root->SetHiddenInGame(Camera.firstPerson || (Game.crew.scoped && Mode == 0) || Game.ship.sink > .91,
+                               true);
+    Hold.Root->SetHiddenInGame(!Inside && Game.hatchOpen() <= 0., true);
+    Ocean->SetVisibility(!Inside);
     Corsair.Root->SetHiddenInGame(Game.pirate.sink >= 1. || (Camera.eye - Game.pirate.pose.p).length() > 1950,
                                   true);
     for (int I = 0; I < LimbCount; I++)
@@ -307,7 +349,7 @@ void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &W
     Sun->SetIntensity(float((Moon ? .53 : 3. + .74 * Day) * (1. - .86 * Weather.Clouds) + Lightning * 5.));
     Sky->SetIntensity(float(.3 + .75 * Day + Lightning));
     Haze->SetFogDensity(float(Weather.Fog * 2.71));
-    Waves(Game, Camera.eye);
-    Spray(Game, Weather, Camera.eye);
+    if (!Inside) Waves(Game, Camera.eye);
+    Spray(Game, Weather, Camera.eye, Inside);
 }
 } // namespace FirstSeaUE

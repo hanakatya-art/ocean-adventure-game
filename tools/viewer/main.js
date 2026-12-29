@@ -32,7 +32,7 @@ const alias = {
   ShiftLeft: "Shift",
   ShiftRight: "Shift",
 };
-const shortcuts = { 5: 0, 6: 1, 7: 2, 8: 4, 9: 7 };
+const shortcuts = { 5: 0, 6: 1, 7: 2, 8: 4, 9: 7, O: 10, U: 11 };
 const named = (code) => alias[code] || code.replace(/^(Key|Digit)/, "");
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const canvas = document.querySelector("#view");
