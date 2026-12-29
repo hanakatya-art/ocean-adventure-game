@@ -58,7 +58,12 @@ export function world(canvas, assets, s0) {
     camera = new T.PerspectiveCamera(48, 1, 0.1, 6200);
   const { Windward: boat, Corsair: enemy, Bori: hero, Reefs } = assets.models;
   const limbs = new Set(assets.game.names.slice(0, s0.limbCount));
-  for (const part of [...assets.models.Equipment.children])
+  for (const name of ["Deckboards", "Fittings", "Rigging"])
+    boat.getObjectByName(name).removeFromParent();
+  for (const part of [
+    ...assets.models.Equipment.children,
+    ...assets.models.Refit.children,
+  ])
     (limbs.has(part.name) ? hero : boat).add(part);
   boat.add(hero);
   const group = new T.Group();

@@ -125,6 +125,34 @@
           ><span id="currentSpeed"></span>
         </div>
       </div>
+      <aside id="sailTrim" class="glass" aria-label="돛 방향과 바람" hidden>
+        <div class="rig-title"><strong id="windPoint"></strong><span id="load"></span></div>
+        <div class="row">
+          <svg viewBox="0 0 104 104" aria-label="위가 뱃머리, 파란 선은 권장 각도">
+            <circle cx="52" cy="52" r="47" stroke="#ffda9155"/>
+            <circle cx="52" cy="52" r="44" stroke="#ffda9166" stroke-dasharray="1 7.64" stroke-width="3"/>
+            <path d="M52 15 Q33 38 43 84 Q52 90 61 84 Q71 36 52 15Z" fill="#ffda911f" stroke="#ffda9188"/>
+            <path id="breeze" d="M44 9L52 22L60 9L52 12Z" fill="currentColor" stroke="none"/>
+            <path id="idealFore" class="ghost" d="M28 40H76"/>
+            <path id="idealMain" class="ghost" d="M22 63H82"/>
+            <path id="foreYard" d="M34 40H70"/>
+            <path id="mainYard" d="M27 63H77"/>
+            <path d="M52 36v8M52 59v8" stroke="#fff8df" stroke-width="2.5"/>
+          </svg>
+          <div class="yardLabels">
+            <div>앞돛 <b id="foreDeg"></b></div>
+            <div>큰돛 <b id="mainDeg"></b></div>
+            <div>권장 <b id="targetDeg"></b></div>
+          </div>
+        </div>
+        <div id="sailNote"></div>
+        <div class="rig-buttons">
+          <button data-key="Y" id="trimMode" title="자동 조절 전환"><kbd>Y</kbd><span></span></button>
+          <button data-key="K" id="mastSelect" title="조절할 돛 선택"><kbd>K</kbd><span></span></button>
+          <button data-key="J" id="reef" title="돛을 줄여 바람을 덜 받기"><kbd>J</kbd><span></span></button>
+          <button data-key="L" id="tack" title="뱃머리를 맞바람 너머로 돌리기"><kbd>L</kbd><span></span></button>
+        </div>
+      </aside>
       <div id="markers"></div>
       <div id="goal" class="glass" hidden></div>
       <nav id="equipment" class="glass" aria-label="장비와 항해도"></nav>
@@ -158,7 +186,7 @@
             재생
           </button>
         </div>
-        <button id="lightning" data-key="L"></button>
+        <button id="lightning" data-key="motion"></button>
       </section>
       <section id="cameraPanel" class="menu glass" hidden>
         <h3>시점 선택</h3>
@@ -191,8 +219,8 @@
             <p>
               <b>출항</b
               ><span
-                ><kbd>6</kbd> 돛 감개에서 <kbd>W / S</kbd>로 돛을 펼치거나 접습니다. <kbd>Space</kbd>로 끝까지
-                펼치거나 접습니다.</span
+                ><kbd>6</kbd> 돛줄에서 <kbd>W S</kbd> 돛 크기 · <kbd>A D</kbd> 각도 · <kbd>Y</kbd> 자동 조절 ·
+                <kbd>K</kbd> 앞돛과 큰돛 선택 · <kbd>J</kbd> 강풍에 돛 줄이기 · <kbd>L</kbd> 맞바람 넘기기.</span
               >
             </p>
             <p>

@@ -129,12 +129,28 @@ struct FSeaRuntime
             Pan -= DX * .006 * Speed;
             Tilt = Clamp(Tilt - DY * .0045 * Speed, -.82, 1.19);
         }
-        static const FSeaBinding Keys[] = {
-            {EKeys::W, Up},          {EKeys::Up, Up},          {EKeys::S, Down},       {EKeys::Down, Down},
-            {EKeys::A, Left},        {EKeys::Left, Left},      {EKeys::D, Right},      {EKeys::Right, Right},
-            {EKeys::LeftShift, Run}, {EKeys::RightShift, Run}, {EKeys::SpaceBar, Act}, {EKeys::Q, Release},
-            {EKeys::R, Restart},     {EKeys::E, Use},          {EKeys::F, Repair},     {EKeys::Z, EquipBlade},
-            {EKeys::X, EquipPistol}, {EKeys::G, EquipGlass},   {EKeys::J, Strike}};
+        static const FSeaBinding Keys[] = {{EKeys::W, Up},
+                                           {EKeys::Up, Up},
+                                           {EKeys::S, Down},
+                                           {EKeys::Down, Down},
+                                           {EKeys::A, Left},
+                                           {EKeys::Left, Left},
+                                           {EKeys::D, Right},
+                                           {EKeys::Right, Right},
+                                           {EKeys::LeftShift, Run},
+                                           {EKeys::RightShift, Run},
+                                           {EKeys::SpaceBar, Act},
+                                           {EKeys::Q, Release},
+                                           {EKeys::R, Restart},
+                                           {EKeys::E, Use},
+                                           {EKeys::F, Repair},
+                                           {EKeys::Z, EquipBlade},
+                                           {EKeys::X, EquipPistol},
+                                           {EKeys::G, EquipGlass},
+                                           {EKeys::J, Game.crew.manned == Sheets ? Reef : Strike},
+                                           {EKeys::Y, TrimAuto},
+                                           {EKeys::K, SelectMast},
+                                           {EKeys::L, Tack}};
         int Held = 0, Press = 0, Goal = Walk;
         for (const auto &Key : Keys)
         {
@@ -367,7 +383,15 @@ void ASeaHUD::DrawHUD()
                                        TEXT("통로가 막혔습니다"),
                                        TEXT("해적선 충돌"),
                                        TEXT("과녁 명중"),
-                                       TEXT("권총 발사")};
+                                       TEXT("권총 발사"),
+                                       TEXT("바람이 앞쪽에서 올 때 속도를 내세요"),
+                                       TEXT("맞바람을 넘습니다"),
+                                       TEXT("반대편에서 바람을 받습니다"),
+                                       TEXT("풍상 전환 중단"),
+                                       TEXT("돛 자동 조절"),
+                                       TEXT("돛 수동 조절"),
+                                       TEXT("돛 줄이기"),
+                                       TEXT("돛 모두 펼치기")};
         if (G.notice >= 0 && G.notice < int(UE_ARRAY_COUNT(Notes)))
             Label(Notes[G.notice], W * .5f - 65, 42, Gold);
     }
@@ -377,7 +401,17 @@ void ASeaHUD::DrawHUD()
     else if (Crew.manned == Wheel)
         Action = TEXT("A D 조타   Space 중앙   E 놓기");
     else if (Crew.manned == Sheets)
-        Action = TEXT("W S 돛 조절   Space 펼치기 / 접기   E 놓기");
+    {
+        const auto &Trim = G.trim;
+        Action = TEXT("A D 방향   W S 크기   Y 자동   K 돛 선택   J 돛 줄임   L 풍상 전환   E 놓기");
+        Label(FString::Printf(TEXT("%s   %s   큰돛 %+.0f°   앞돛 %+.0f°   권장 %+.0f°   효율 %.0f%%"),
+                              Trim.automatic ? TEXT("자동") : TEXT("수동"),
+                              Trim.group == 0   ? TEXT("두 돛")
+                              : Trim.group == 1 ? TEXT("큰돛")
+                                                : TEXT("앞돛"),
+                              Trim.main / Rad, Trim.fore / Rad, Trim.target / Rad, 100. * Trim.efficiency),
+              32, 164, Gold);
+    }
     else if (Crew.manned == Capstan)
         Action = TEXT("닻 조작 중");
     else if (Crew.manned == Patch)

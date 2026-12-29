@@ -72,23 +72,32 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
         return false;
     // Keep the recovered 0.5 GLBs intact. The animation table determines which
     // equipment follows the crew and which stays on the hull after a repair.
-    FSeaModel Equipment;
-    if (!Equipment.Load(Owner, Bori.Root, TEXT("Equipment"), Library)) return false;
-    for (const auto &Part : Equipment.Nodes)
+    for (auto Name : {TEXT("Deckboards"), TEXT("Fittings"), TEXT("Rigging")})
     {
-        bool OnCrew = false;
-        for (const char *Limb : Limbs)
-            if (Part.Key == UTF8_TO_TCHAR(Limb))
-            {
-                OnCrew = true;
-                break;
-            }
-        auto &Parent = OnCrew ? Bori : Ship;
-        if (Parent.Nodes.Contains(Part.Key)) return false;
-        if (!OnCrew &&
-            !Part.Value->AttachToComponent(Ship.Root, FAttachmentTransformRules::KeepRelativeTransform))
-            return false;
-        Parent.Nodes.Add(Part.Key, Part.Value);
+        auto *Part = Ship.Nodes.FindRef(Name);
+        if (!Part) return false;
+        Part->SetVisibility(false);
+    }
+    for (auto Name : {TEXT("Equipment"), TEXT("Refit")})
+    {
+        FSeaModel Equipment;
+        if (!Equipment.Load(Owner, Bori.Root, Name, Library)) return false;
+        for (const auto &Part : Equipment.Nodes)
+        {
+            bool OnCrew = false;
+            for (const char *Limb : Limbs)
+                if (Part.Key == UTF8_TO_TCHAR(Limb))
+                {
+                    OnCrew = true;
+                    break;
+                }
+            auto &Parent = OnCrew ? Bori : Ship;
+            if (Parent.Nodes.Contains(Part.Key)) return false;
+            if (!OnCrew &&
+                !Part.Value->AttachToComponent(Ship.Root, FAttachmentTransformRules::KeepRelativeTransform))
+                return false;
+            Parent.Nodes.Add(Part.Key, Part.Value);
+        }
     }
     Archipelago = Component<USceneComponent>(Owner, Root);
     const FString Keys[] = {TEXT("BellRock"), TEXT("Crescent"), TEXT("Needles"), TEXT("Reefs")};

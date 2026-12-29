@@ -28,6 +28,19 @@
 
 식량이 떨어지면 전력 질주가 제한된다. 조타와 낚시는 계속 가능하며 어장 밖에서도 천천히 물고기를 잡을 수 있다. 식사를 하면 회복한다. 물에 빠진 선원은 밧줄로 복귀한다. 침몰하면 최근 항구에서 배를 복구한다. 남은 어획물은 잃고 일지와 설치한 장비는 보존한다.
 
+## 바람을 타는 법
+
+0.8의 윈드워드호에는 앞뒤 두 돛대에 사각돛 네 장, 선미에 삼각돛 한 장이 있다. 사각돛 위쪽의 가로막대를 활대라고 한다. 선원은 양 끝의 밧줄을 당겨 활대를 좌우로 돌린다. 돛을 얼마나 펼칠지와 어느 방향으로 돌릴지는 따로 정한다. 자동으로 바람을 따라가거나 앞돛과 큰돛을 각각 고정할 수 있다.
+
+배에서 느끼는 바람은 실제 공기의 속도에서 배의 속도를 뺀 값이다. 이 바람과 돛의 각도에 따라 전진력, 옆밀림, 선체의 기울기가 달라진다. 돛이 바람을 거꾸로 받으면 제동이 걸린다. 강풍에는 윗돛부터 줄여 기울기와 과부하를 줄인다. 맞바람을 정면으로 뚫을 수 없으므로 바람 쪽으로 지그재그로 나아간다. 뱃머리가 바람을 가로지르는 선회에는 미리 속력을 내야 한다. 큰돛이 먼저 돌고, 앞돛은 잠시 거꾸로 바람을 받은 다음 반대편으로 넘어간다.
+
+시대별로 다른 밧줄 작업을 한 사람이 조작하도록 단순화했다. 활대 제한 57도, 감범 시 면적 44%, 풍력과 선회 시간은 게임용 조정값이다. 돛의 힘은 각도와 속도에 따른 근사값이다.
+
+- [채터턴의 범선사, 15~16세기 삽화 해설](https://github.com/GITenberg/Sailing-ships-b-the-story-of-their-development-from-the-earliest-times-to-the-present-day_73464/blob/fce76a97873f3d43e545d0f5f6a4242863256fc2/73464-0.txt#L5799-L5828)에서 사각돛과 선미 삼각돛의 배치를 참고했다.
+- [팰커너의 해사 사전, 활대 밧줄](https://github.com/GITenberg/An-Universal-Dictionary-of-the-Marine-Or-a-Copious-Explanation-of-the-Technical-Terms-and-Phr__57705/blob/f6d56290ee3ae2d0e074f8ad0a3a4484bf7b8dfd/57705-0.txt#L3332-L3341)과 [돛의 각도](https://www.gutenberg.org/ebooks/57705) 항목에서 밧줄과 강풍의 영향을 확인했다.
+- [데이나의 실무 교본 11장](https://github.com/GITenberg/The-Seaman-s-Friendservice_40958/blob/29cbafe5407e7dd1239fa1f2ccbfc136977da7dd/40958.txt#L2953-L2985)에서 역풍을 넘을 때의 속력과 선회 순서를 참고했다.
+- [스마이스의 해사 용어집](https://github.com/GITenberg/The-Sailor-s-Word-Book--13-An-Alphabetical-Digest-of-Nautical-Terms-including-Some-More-Espec__26000/blob/563b331954de0599c07afdbca8bac9d616a6004e/26000.txt#L10902-L10907)에서 사각돛 범선의 풍상 한계인 나침반 여섯 눈금, 약 67.5도를 참고했다.
+
 ## 두 종류의 전투
 
 - **해적선** — 적이 옆구리를 돌리고 포구가 번쩍이면 일제사격이 온다. 적의 측면을 벗어나 돛을 맞히면 추격이 느려진다. 격퇴하면 수리용 목재를 건진다. 도주해도 어장 조사를 마칠 수 있다.

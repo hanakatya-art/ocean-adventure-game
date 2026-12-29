@@ -13,7 +13,10 @@ inline constexpr const char *Machinery[] = {
     "Truck2C",   "Truck2D",   "Truck3A",   "Truck3B",   "Truck3C",   "Truck3D",   "Truck4A",  "Truck4B",
     "Truck4C",   "Truck4D",   "Truck5A",   "Truck5B",   "Truck5C",   "Truck5D",   "Bullseye", "Mend0",
     "Mend1",     "Mend2",     "Mend3",     "Mend4",     "Mend5",     "Mend6",     "Mend7",    "Mend8",
-    "Mend9"};
+    "Mend9",     "Yard0",     "Yard1",     "Yard2",     "Yard3",     "Yard4",     "Brace0",   "Brace1",
+    "Brace2",    "Brace3",    "Brace4",    "Brace5",    "Brace6",    "Brace7",    "Brace8",   "Brace9",
+    "Brace10",   "Brace11",   "Brace12",   "Brace13",   "Brace14",   "Brace15",   "Brace16",  "Brace17",
+    "Grating"};
 inline constexpr const char *RaiderParts[] = {"Gun1",    "Carriage1", "Truck1A",
                                               "Truck1B", "Truck1C",   "Truck1D"};
 constexpr int LimbCount = sizeof(Limbs) / sizeof(Limbs[0]),
@@ -22,7 +25,8 @@ constexpr int LimbCount = sizeof(Limbs) / sizeof(Limbs[0]),
 constexpr int BarrelStart = 5, CarriageStart = 16, TruckStart = 22, TargetNode = 46, MendStart = 47;
 constexpr int SwordNode = 10, PistolNode = 11, GlassNode = 12, MalletNode = 13, BoardNode = 14,
               StageNode = 15;
-static_assert(MendStart + ZoneCount == GearCount && StageNode + 3 == LimbCount);
+constexpr int YardStart = MendStart + ZoneCount, BraceStart = YardStart + 5, GratingNode = BraceStart + 18;
+static_assert(GratingNode + 1 == GearCount && StageNode + 3 == LimbCount);
 struct DeckRig
 {
     Pose body{};
@@ -32,6 +36,7 @@ struct DeckRig
     void evaluate(const Voyage &v);
 
   private:
+    void rigging(const Voyage &v);
     void gunner(const Voyage &v, int gun, double reach);
     void carpenter(const Voyage &v);
     void deckhand(const Voyage &v);

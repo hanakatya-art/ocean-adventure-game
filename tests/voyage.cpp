@@ -189,6 +189,56 @@ void sailing()
     }
     std::puts("100 km chart, boundaries, swell, drift, sailing OK");
 }
+void yardTest()
+{
+    auto v = fresh();
+    v.ship.pose.p = {500., 500.};
+    v.crew.manned = Sheets;
+    v.crew.foot = Spot(Sheets).at;
+    v.advance(FixedDt, 0, Act);
+    wait(v, 360);
+    assert(v.trim.automatic && v.trim.efficiency > .85 && v.speed() > 3.);
+    auto good = v;
+    v.advance(FixedDt, 0, SelectMast);
+    double fore = v.trim.fore;
+    wait(v, 300, Left);
+    assert(!v.trim.automatic && v.trim.fore == fore && v.trim.main > .7);
+    assert(v.trim.efficiency < good.trim.efficiency && v.speed() < good.speed());
+    DeckRig rig;
+    rig.evaluate(v);
+    for (int j = 0; j < 4; ++j)
+    {
+        assert(rig.gear[YardStart + j].yaw == rig.gear[11 + j].yaw);
+        assert(rig.gear[BraceStart + 2 * j].scale.z > 5.);
+    }
+    v.advance(FixedDt, 0, TrimAuto | Reef);
+    wait(v, 420);
+    assert(v.trim.automatic && v.canvas == ReefArea && v.sailHeight(1) == 0);
+    assert(v.trim.efficiency > .8);
+    v.anchor = v.anchorGoal = 1;
+    v.advance(FixedDt, 0, Tack);
+    assert(!v.trim.tack && v.notice == NeedHeadway);
+    for (double sign : {-1., 1.})
+    {
+        v = fresh();
+        v.ship.pose.p = {500., 500.};
+        v.ship.pose.yaw = v.windAngle() + Pi - sign * 74. * Rad;
+        v.canvas = v.canvasGoal = 1.;
+        v.crew.manned = Wheel;
+        wait(v, 720);
+        v.advance(FixedDt, 0, Tack);
+        assert(v.trim.tack == sign);
+        bool reversedMain = false;
+        for (int i = 0; i < 1800; ++i)
+        {
+            wait(v, 1);
+            if (v.trim.main * sign > 0 && v.trim.fore * sign < 0) reversedMain = true;
+        }
+        assert(reversedMain && !v.trim.tack);
+        assert(sign * v.trim.windFrom < -67. * Rad && sign * v.trim.fore > 0 && v.headway() > 1.);
+    }
+    std::puts("Manual bracing, reefing and both tacks under apparent wind OK");
+}
 void gunnery()
 {
     for (int i = 0; i < 6; i++)
@@ -237,5 +287,6 @@ int main(int argc, char **)
     controls();
     repairs();
     sailing();
+    yardTest();
     gunnery();
 }

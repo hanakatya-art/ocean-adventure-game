@@ -289,6 +289,7 @@ void Voyage::reset()
     pirate.pose.yaw = Pi;
     for (double &a : elevation)
         a = 4.3 * Rad;
+    windForces();
     floatActor(ship);
     floatActor(pirate);
 }
@@ -452,6 +453,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
         command(Walk);
         return;
     }
+    if (pressed & (TrimAuto | SelectMast | Reef | Tack)) handleBraces(pressed);
     if (pressed & (EquipBlade | EquipPistol | EquipGlass | Strike)) wield(pressed, viewForward, viewEye);
     if (crew.airborne) return;
     if (pressed & Repair)
@@ -519,6 +521,7 @@ void Voyage::walk(int held, Vec viewForward)
     const double lon = double(!!(held & Up)) - double(!!(held & Down)),
                  lat = double(!!(held & Left)) - double(!!(held & Right));
     crew.work = 0;
+    trimSails(crew.manned == Sheets ? lat : 0.);
     crew.powder = ShiftToward(crew.powder, 0., H);
     crew.landing = ShiftToward(crew.landing, 0., H * 5.6);
     targetKick = ShiftToward(targetKick, 0., H * 1.75);
@@ -611,13 +614,18 @@ void Voyage::walk(int held, Vec viewForward)
     }
     else if (crew.manned == Wheel)
     {
+        if (lat && trim.tack)
+        {
+            trim.tack = 0;
+            notify(MissedStays);
+        }
         rudder = Clamp(rudder + lat * H / 2.5, -1., 1.);
         crew.work = std::abs(lat);
     }
     else if (crew.manned == Sheets)
     {
         if (lon) canvasGoal = Clamp(canvas + lon * H * .58, 0., 1.);
-        crew.work = std::abs(canvasGoal - canvas) > .0001 ? 1. : 0.;
+        crew.work = lat || std::abs(canvasGoal - canvas) > .0001 ? 1. : 0.;
     }
     else if (crew.manned == Capstan)
     {
@@ -824,28 +832,43 @@ double Voyage::headway() const
 }
 double Voyage::steerage() const
 {
-    const double powered = Clamp(ship.velocity.dot(Forward(ship.pose.yaw)), 0., drive);
+    // Carry steerage through a tack while the ship still makes headway.
+    if (canvas <= .01 || wind.wind < .1) return 0.;
+    const double powered = Clamp(ship.velocity.dot(Forward(ship.pose.yaw)), 0., 12.);
     const double flow = Clamp(headway(), 0., powered);
     return flow * Clamp((flow - .35) / 1.15, 0., 1.) * (1. - anchor);
 }
 void Voyage::sail()
 {
-    const Vec f = Forward(ship.pose.yaw), r = f.left(), air = Forward(windAngle());
-    const double head = f.dot(air), v = f.dot(ship.velocity), u = r.dot(ship.velocity);
+    const Vec f = Forward(ship.pose.yaw), r = f.left();
+    const double v = f.dot(ship.velocity), u = r.dot(ship.velocity);
     const Flow water = WaterAt(ship.pose.p, clock, spin, wind, waveOrigin);
     currentVelocity = water.mean;
     const Vec stream = (water.mean + water.orbital) * (1. - anchor);
-    const double polar = Clamp((head + .91) * 2.35, 0., 1.) * (.52 + .48 * head + .49 * (1. - head * head));
-    drive = Clamp(wind.wind * .86, 0., 9.7) * polar * canvas * (1. - .55 * ship.flooding) * (1. - anchor);
-    const double leeway = air.dot(r) * canvas * .023 * wind.wind * (1. - anchor);
-    const double surge = (drive + f.dot(stream) - v) * (.27 + .19 * canvas) - 3.1 * anchor * v;
-    const double sway = (leeway + r.dot(stream) - u) * 1.4 - 4.5 * anchor * u;
+    windForces();
+    const double inertia = trim.tack ? .026 : .27 + .19 * canvas;
+    const double surge = (drive + f.dot(stream) - v) * inertia - 3.1 * anchor * v;
+    const double sway = (trim.lateral + r.dot(stream) - u) * 1.4 - 4.5 * anchor * u;
     const double flow = steerage();
     double rate = rudder * (.68 + .32 * std::abs(rudder)) * Clamp(flow / 48., 0., 7.5 * Rad);
+    if (trim.tack)
+    {
+        // The backed headsails help pay the bow off on the other side.
+        rate = trim.tack * Clamp(flow * .057, 0., .168);
+    }
+    else if (canvas > 0 && anchor < 1. && std::abs(trim.windFrom) < 65. * Rad && wind.wind > .1)
+    {
+        // A backed foresail lets a drifting bow pay off instead of leaving
+        // a stopped ship locked in irons. This is not rudder authority.
+        const double drift = (ship.velocity - currentVelocity).flat().length();
+        rate -= (trim.windFrom < 0 ? -1. : 1.) * .086 * Ease(.12, .56, drift) * canvas * (1. - anchor) *
+                (1. - Ease(.45, 1.55, steerage()));
+    }
     ship.turn += (rate - ship.turn) * H * (.36 + .48 * (1. - Clamp(flow / 2., 0., 1.)) + 3. * anchor);
     if (rate == 0. && std::abs(ship.turn) < .00001) ship.turn = 0.;
     ship.pose.yaw = WrapAngle(ship.pose.yaw + ship.turn * H);
     ship.velocity = ship.velocity + (f * surge + r * sway) * H;
+    if (trim.tack) ship.velocity = Rotate(ship.velocity, ship.turn * H);
     if (anchor >= 1. && ship.velocity.length() < .035) ship.velocity = {};
     ship.pose.p = ship.pose.p + ship.velocity * H;
     for (int k = 0; k < 2; ++k)
@@ -951,7 +974,8 @@ void Voyage::floatActor(Actor &hull)
                30 * hull.sink * hull.sink;
     pose.pitch = std::atan((sample(7, 0) - sample(-7, 0)) / 14.) * .92 + hull.pitch - .47 * hull.sink;
     pose.roll = std::atan((sample(0, 2.8) - sample(0, -2.8)) / 5.6) * .75 - wind.cyclone * .067 + hull.roll -
-                .047 * Clamp(low, -3, 3) - hull.turn * .24 + .88 * hull.sink;
+                .047 * Clamp(low, -3, 3) - hull.turn * .24 + .88 * hull.sink +
+                (&hull == &ship ? trim.heel : 0.);
 }
 
 void Voyage::damage(Actor &hull, Vec at, double amount, bool ram)

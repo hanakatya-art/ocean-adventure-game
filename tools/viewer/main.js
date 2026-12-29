@@ -19,6 +19,10 @@ const bits = {
   X: 2048,
   G: 4096,
   J: 8192,
+  Y: 16384,
+  K: 32768,
+  reef: 65536,
+  L: 131072,
 };
 const alias = {
   ArrowUp: "W",
@@ -124,7 +128,7 @@ async function start() {
       fx.toggle(opt.audio);
     } else if (/^q[0-2]$/.test(k)) opt.quality = Number(k.slice(1));
     else if (opt.map || opt.paused) return;
-    else if (k === "L") opt.reduced = !opt.reduced;
+    else if (k === "motion") opt.reduced = !opt.reduced;
     else if (k === "home") camera(opt.mode);
     else if (k === "views" || k === "weather")
       opt.menu = k === opt.menu ? "" : k;
@@ -138,7 +142,7 @@ async function start() {
         if ("ZXG".includes(k)) camera(0, false);
         if (k === "F") camera(0);
         if (k === "R" && s.lost) camera(0);
-        press |= bits[k];
+        press |= k === "J" && s.station === 1 ? bits.reef : bits[k];
       }
       if ("1234".includes(k) && k.length === 1) opt.weather = Number(k) - 1;
       if (k === "C") camera(opt.mode >= 7 ? 0 : opt.mode + 1);

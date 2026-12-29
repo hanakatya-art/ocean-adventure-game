@@ -119,6 +119,18 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(canvas, world.canvas);
     FIELD(canvasGoal, world.canvasGoal);
     FIELD(rudder, world.rudder);
+    FIELD(braceMain, world.trim.main / Rad);
+    FIELD(braceFore, world.trim.fore / Rad);
+    FIELD(braceTarget, world.trim.target / Rad);
+    FIELD(apparent, world.trim.apparent / Rad);
+    FIELD(apparentSpeed, world.trim.apparentSpeed);
+    FIELD(windFrom, world.trim.windFrom / Rad);
+    FIELD(efficiency, world.trim.efficiency);
+    FIELD(heel, world.trim.heel / Rad);
+    FIELD(strain, world.trim.strain);
+    FIELD(mast, world.trim.group);
+    FIELD(automatic, world.trim.automatic);
+    FIELD(tack, world.trim.tack);
     FIELD(turn, s.turn / Rad);
     FIELD(shock, s.shudder);
     FIELD(damage, world.lastDamage);

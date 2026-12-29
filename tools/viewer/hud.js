@@ -33,6 +33,14 @@ const notices = [
   "해적선과 충돌했습니다",
   "과녁 명중",
   "권총 발사",
+  "돛을 펴고 바람이 앞쪽에서 올 때 속도를 내세요",
+  "맞바람을 넘습니다 · 큰돛부터 전환",
+  "반대편에서 바람을 받습니다",
+  "뱃머리 돌리기를 멈췄습니다",
+  "바람에 맞춰 돛을 돌립니다",
+  "돛 방향을 고정했습니다",
+  "강풍에 대비해 돛을 줄입니다",
+  "돛을 모두 펼칩니다",
 ];
 const viewNames = [
   "갑판",
@@ -85,6 +93,73 @@ function heading(angle) {
   const i = Math.round(bearing(angle) / 45) % 8;
   return ["북", "북동", "동", "남동", "남", "남서", "서", "북서"][i];
 }
+function trimPanel(els, s, opt) {
+  const sheet = s.station === 1;
+  els.sailTrim.hidden = !(sheet || s.station === 0) || !!opt.menu;
+  if (els.sailTrim.hidden) return;
+  const deg = (v) =>
+    Math.abs(v) < 0.5
+      ? "0°"
+      : (v > 0 ? "좌 " : "우 ") + Math.round(Math.abs(v)) + "°";
+  const angle = Math.abs(s.windFrom);
+  const point =
+    angle < 60
+      ? "맞바람"
+      : angle < 82
+        ? "비스듬한 역풍"
+        : angle < 111
+          ? "옆바람"
+          : angle < 157
+            ? "옆뒷바람"
+            : "뒷바람";
+  put(els.windPoint, point);
+  put(
+    els.load,
+    !s.canvas
+      ? "돛 접힘"
+      : s.efficiency < 0
+        ? "역풍압"
+        : "효율 " + percent(s.efficiency),
+  );
+  const rotate = (el, yaw, y) =>
+    el.setAttribute(
+      "transform",
+      "rotate(" + (-yaw).toFixed(1) + " 52 " + y + ")",
+    );
+  rotate(els.breeze, s.apparent + 180, 52);
+  rotate(els.idealMain, s.braceTarget, 63);
+  rotate(els.idealFore, s.braceTarget, 40);
+  rotate(els.foreYard, s.braceFore, 40);
+  rotate(els.mainYard, s.braceMain, 63);
+  put(els.foreDeg, deg(s.braceFore));
+  put(els.mainDeg, deg(s.braceMain));
+  put(els.targetDeg, deg(s.braceTarget));
+  put(els.trimMode.lastElementChild, s.automatic ? "자동" : "수동");
+  pressed(els.trimMode, !!s.automatic);
+  put(els.mastSelect.lastElementChild, ["두 돛", "큰돛", "앞돛"][s.mast]);
+  put(
+    els.reef.lastElementChild,
+    Math.abs(s.canvasGoal - 0.44) < 0.01 ? "전개" : "돛 줄임",
+  );
+  put(els.tack.lastElementChild, s.tack ? "취소" : "풍상 전환");
+  els.sailTrim.classList.toggle("helming", !sheet);
+  const warning = s.strain > 0.98 || s.efficiency < 0 || angle < 60;
+  els.sailNote.classList.toggle("caution", !!warning);
+  put(
+    els.sailNote,
+    s.tack
+      ? "맞바람 건너는 중"
+      : s.strain > 0.98
+        ? sheet
+          ? "강풍 · J로 돛 줄이기"
+          : "강풍 · 6에서 돛 줄이기"
+        : angle < 60
+          ? "맞바람 · 뱃머리를 틀어주세요"
+          : s.efficiency < 0
+            ? "돛이 밀립니다 · 방향 전환"
+            : "배에서 느끼는 바람 " + s.apparentSpeed.toFixed(1) + " m/s",
+  );
+}
 function context(s, opt) {
   const action = (k, text, code = k) =>
     '<button data-key="' +
@@ -121,7 +196,7 @@ function context(s, opt) {
   }
   if (s.station === 1)
     return [
-      "돛　" + percent(s.canvas) + "　·　W 펼치기　S 접기",
+      "돛 " + percent(s.canvas) + "　·　W S 크기　A D 방향",
       action("Space", s.canvasGoal > 0.5 ? "접기" : "펼치기") + cancel,
     ];
   if (s.station === 2)
@@ -325,6 +400,7 @@ export function hud(opt, scene) {
     );
     put(els.knots, (s.speed * 1.94384).toFixed(1));
     put(els.spread, percent(s.canvas));
+    trimPanel(els, s, opt);
     put(
       els.anchored,
       s.anchor === 0 ? "올림" : s.anchor === 1 ? "정박" : "작동 중",

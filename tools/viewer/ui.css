@@ -1444,3 +1444,187 @@ button.primary kbd {
     bottom: 8px;
   }
 }
+
+/* The two gold yard arms rotate independently over the target dashes. */
+#sailTrim {
+  position: absolute;
+  top: calc(var(--edge) + 174px);
+  left: var(--edge);
+  width: 226px;
+  padding: 13px;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.rig-title,
+.yardLabels div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.rig-title {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.rig-title span,
+#sailNote {
+  font-size: 12px;
+}
+.rig-title strong,
+.yardLabels b {
+  color: var(--gold);
+}
+#sailTrim svg {
+  width: 100px;
+  height: 100px;
+  stroke-width: 1.2;
+}
+#sailTrim .row {
+  gap: 9px;
+  margin: 6px 0;
+}
+#sailTrim .ghost {
+  stroke: var(--sea);
+  stroke-dasharray: 2 3;
+}
+#mainYard,
+#foreYard {
+  stroke: var(--gold);
+  stroke-width: 3.7;
+}
+#breeze,
+.yardLabels div:last-child b {
+  color: var(--sea);
+}
+.yardLabels {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.88;
+  color: var(--muted);
+}
+#sailNote {
+  text-align: center;
+  color: var(--muted);
+}
+#sailNote.caution {
+  color: var(--warn);
+}
+.rig-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 11px;
+}
+.rig-buttons button {
+  min-height: 35px;
+  padding: 0 6px;
+  gap: 5px;
+  border: 1px solid #fff2cb45;
+  font-size: 12px;
+}
+#sailTrim.helming .rig-buttons {
+  grid-template-columns: 1fr;
+}
+#sailTrim.helming button:not(#tack) {
+  display: none;
+}
+@media (max-height: 720px), (max-width: 900px), (pointer: coarse) {
+  #sailTrim {
+    width: 190px;
+    padding: 10px;
+    top: calc(var(--edge) + 140px);
+  }
+  #sailTrim svg {
+    width: 78px;
+    height: 78px;
+  }
+  .rig-buttons {
+    gap: 3px;
+    margin-top: 7px;
+  }
+  .rig-buttons button {
+    font-size: 12px;
+    min-height: 32px;
+  }
+  .yardLabels {
+    font-size: 12px;
+  }
+  #sailNote {
+    font-size: 11px;
+  }
+}
+@media (max-height: 620px), (pointer: coarse) {
+  #ui:has(#sailTrim:not([hidden])) #telemetry #stream {
+    display: none;
+  }
+  #sailTrim {
+    top: calc(var(--edge) + 120px);
+  }
+  .rig-buttons kbd {
+    display: none;
+  }
+}
+@media (max-width: 620px), (max-height: 540px) {
+  #ui:has(#sailTrim:not([hidden])) #telemetry {
+    display: none;
+  }
+  #sailTrim {
+    width: 156px;
+    padding: 8px;
+    top: calc(var(--edge) + 72px);
+  }
+  #sailTrim svg {
+    width: 64px;
+    height: 64px;
+  }
+  .yardLabels {
+    font-size: 11px;
+  }
+  .rig-title {
+    font-size: 12px;
+    padding-bottom: 3px;
+  }
+  .rig-title span {
+    font-size: 10px;
+  }
+  .rig-buttons button {
+    font-size: 11px;
+    min-height: 30px;
+    padding: 0 2px;
+  }
+  .rig-buttons kbd {
+    display: none;
+  }
+  #sailTrim .row {
+    margin: 1px 0;
+    gap: 4px;
+  }
+  #sailNote {
+    display: none;
+  }
+}
+@media (max-height: 510px) {
+  #sailTrim {
+    top: calc(var(--edge) + 52px);
+    width: 190px;
+  }
+  #sailTrim svg {
+    display: none;
+  }
+  #sailTrim .row {
+    display: block;
+  }
+  #sailTrim .yardLabels {
+    display: flex;
+    justify-content: space-between;
+  }
+  #sailTrim .yardLabels b {
+    margin-left: 3px;
+  }
+  #sailTrim .rig-buttons {
+    grid-template-columns: repeat(4, 1fr);
+    margin-top: 2px;
+  }
+  #sailTrim .rig-buttons button {
+    font-size: 10px;
+  }
+}

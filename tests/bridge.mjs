@@ -17,7 +17,9 @@ function modelNodes(name) {
   const glb = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
   return glb.nodes.map((node) => node.name);
 }
-const props = new Set(modelNodes("Equipment"));
+const props = new Set([...modelNodes("Equipment"), ...modelNodes("Refit")]);
+for (const name of ["Stays", "WeatherDeck", "DeckGear"])
+  assert(props.delete(name));
 let i = 0;
 for (const [name, n] of [
   ["Bori", s.limbCount],

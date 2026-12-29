@@ -69,7 +69,11 @@ enum Button
     EquipBlade = 1024,
     EquipPistol = 2048,
     EquipGlass = 4096,
-    Strike = 8192
+    Strike = 8192,
+    TrimAuto = 16384,
+    SelectMast = 32768,
+    Reef = 65536,
+    Tack = 131072
 };
 enum Tool
 {
@@ -107,7 +111,15 @@ enum Notice
     NoWay,
     ShipContact,
     TargetHit,
-    PistolFired
+    PistolFired,
+    NeedHeadway,
+    ComingAbout,
+    NewTack,
+    MissedStays,
+    BracesFree,
+    BracesSet,
+    ShortSail,
+    FullSail
 };
 enum ParticleKind
 {
@@ -168,6 +180,17 @@ struct Climate
 {
     double waves = .64, wind = 6, cyclone = 0, current = .12;
 };
+// Angles are signed radians from the bow, positive to port. Yard angles
+// describe the forward normal of the sail, measured from a squared yard.
+constexpr double BraceLimit = 57. * Rad, ReefArea = .44;
+struct SailTrim
+{
+    double main = -.26, fore = -.26, target = -.26, apparent = 0, apparentSpeed = 0, windFrom = 0;
+    double efficiency = 0, heel = 0, lateral = 0, strain = 0;
+    int group = 0, tack = 0;
+    bool automatic = true;
+    double tackTime = 0;
+};
 class Voyage
 {
   public:
@@ -175,6 +198,7 @@ class Voyage
     Actor ship, pirate;
     Sailor crew;
     Climate wind;
+    SailTrim trim;
     Vec currentVelocity, waveOrigin;
     double clock = 0, spin = 0, canvas = 0, canvasGoal = 0, rudder = 0, anchor = 0, anchorGoal = 0, drive = 0;
     double reload[6]{}, aim[6]{}, elevation[6]{};
@@ -197,6 +221,8 @@ class Voyage
     double headway() const;
     double wakeSpeed() const { return Clamp(headway(), 0., speed()); }
     double steerage() const;
+    double yardAngle(int yard) const;
+    double sailHeight(int yard) const;
     double distance(Vec p, int channel = 0) const;
     double surface(Vec p, double future = 0) const;
     double windAngle() const { return spin - .52; }
@@ -225,6 +251,9 @@ class Voyage
     void swingBlade();
     int toolTrace(Vec from, Vec to, Vec &point) const;
     void toolHit(int hit, Vec point, double harm);
+    void handleBraces(int pressed);
+    void trimSails(double side);
+    void windForces();
     void sail();
     void resolveContacts();
     void floatActor(Actor &hull);

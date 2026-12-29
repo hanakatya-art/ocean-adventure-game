@@ -7,6 +7,7 @@
 | [Bori.glb](../Content/FirstSea/Models/Bori.glb), [Windward.glb](../Content/FirstSea/Models/Windward.glb), [Corsair.glb](../Content/FirstSea/Models/Corsair.glb) | 0.5 보리, 윈드워드호와 해적선, 포와 수레, 파손 부위 |
 | [섬과 암초](../Content/FirstSea/Models/), [Hazards.bin](../Content/FirstSea/Hazards.bin), [재질과 수심 이미지](../Content/FirstSea/Maps/) | 0.5 해역, 해도와 충돌 판정, 목재, 금속, 직물, 지형과 물결 |
 | [Equipment.glb](../Content/FirstSea/Models/Equipment.glb) | [장비 생성 코드](Originals/equipment.py)와 [모델 작성 코드](Originals/geometry.py)로 제작한 검, 권총, 망원경, 표적, 망치, 판자와 발판 |
+| [Refit.glb](../Content/FirstSea/Models/Refit.glb) | [범선 부품 분리 코드](Originals/refit.py)로 원본 윈드워드호의 활대와 격자문, 갑판을 나누고 밧줄, 경첩과 손잡이를 추가 |
 | [화면 효과](../tools/viewer/) | 0.5의 하늘, 파도, 젖은 표면, 반사와 석양 효과를 100km 해역에 적용 |
 | [브라우저 효과음](../tools/viewer/sound.js) | 충돌, 망치질과 발사음을 실행 중 합성 |
 
