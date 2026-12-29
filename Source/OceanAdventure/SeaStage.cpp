@@ -1,4 +1,5 @@
 #include "SeaStage.h"
+#include "SailCloth.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -70,6 +71,30 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
         !Bori.Load(Owner, Ship.Root, TEXT("Bori"), Library) ||
         !Corsair.Load(Owner, Root, TEXT("Corsair"), Library))
         return false;
+    for (int32 Yard = 0; Yard <= EnemyPennants; ++Yard)
+    {
+        auto &Model = Yard == EnemyPennants ? Corsair : Ship;
+        const FString Key =
+            Yard >= Pennants ? FString(TEXT("Pennants")) : FString::Printf(TEXT("Sail%d"), Yard);
+        auto *Mesh = Model.Nodes.FindRef(Key);
+        if (!Mesh) return false;
+        for (int32 I = 0; I < Mesh->GetNumSections(); ++I)
+        {
+            const auto *Section = Mesh->GetProcMeshSection(I);
+            if (!Section) return false;
+            auto &Cloth = Sails.AddDefaulted_GetRef();
+            Cloth.Mesh = Mesh;
+            Cloth.Yard = Yard;
+            Cloth.Section = I;
+            Cloth.Rest.Reserve(Section->ProcVertexBuffer.Num());
+            for (const auto &Vertex : Section->ProcVertexBuffer)
+            {
+                const auto &P = Vertex.Position;
+                Cloth.Rest.Add(Vec{P.X, -P.Y, P.Z} * .01);
+            }
+            Cloth.Positions.SetNumUninitialized(Cloth.Rest.Num());
+        }
+    }
     // Keep the recovered 0.5 GLBs intact. The animation table determines which
     // equipment follows the crew and which stays on the hull after a repair.
     for (auto Name : {TEXT("Deckboards"), TEXT("Fittings"), TEXT("Rigging")})
@@ -115,6 +140,11 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
         Light->SetLightColor(FLinearColor(1.f, .51f, .19f));
         Light->SetIntensity(650.f);
     }
+    Seal = Component<UPointLightComponent>(Owner, Hold.Root);
+    Seal->SetRelativeLocation(Point({-7.23, .57, .81}));
+    Seal->SetCastShadows(false);
+    Seal->SetAttenuationRadius(248.f);
+    Seal->SetLightColor(FLinearColor(.18f, .87f, .79f));
     if (!Gate.Load(Owner, Root, TEXT("TideGate"), Library)) return false;
     Beacon = Component<UPointLightComponent>(Owner, Gate.Root);
     Beacon->SetRelativeLocation(Point({1.8, 0, 6.5}));
@@ -317,6 +347,20 @@ void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye, bool
     Flash[1]->SetIntensity(float(23005. * Game.enemyFlash));
 }
 
+void FSeaStage::SetCloth(const Voyage &Game)
+{
+    if (Game.clock >= LastCloth && Game.clock - LastCloth < 2. * FixedDt - 1.e-6) return;
+    LastCloth = Game.clock;
+    for (auto &Section : Sails)
+    {
+        const SailCloth Cloth(Game, Section.Yard);
+        for (int32 I = 0; I < Section.Rest.Num(); ++I)
+            Section.Positions[I] = Point(Cloth.point(Section.Rest[I]));
+        // Keep the original UVs and material streams intact.
+        Section.Mesh->UpdateMeshSection(Section.Section, Section.Positions, {}, {}, {}, {});
+    }
+}
+
 void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &Weather, double Minutes,
                        int Mode)
 {
@@ -333,12 +377,16 @@ void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &W
         Gate.Move("TideBell", Game.bell());
         Beacon->SetIntensity(float(3400. * Game.signal()));
     }
+    Seal->SetIntensity(Game.trip.chapter == Fitted     ? 240.f
+                       : Game.trip.chapter == ReadSeal ? float(145. + 50. * std::sin(Game.clock * 3.8))
+                                                       : 0.f);
     if (auto *Case = Hold.Nodes.FindRef(TEXT("Icebox"))) Case->SetVisibility(Game.trip.chapter == Fitted);
     Archipelago->SetRelativeTransform(Transform(IslandsAt(Game.ship.pose.p)));
     const bool Inside = Mode == 0 && Game.inside();
     Bori.Root->SetHiddenInGame(Camera.firstPerson || (Game.crew.scoped && Mode == 0) || Game.ship.sink > .91,
                                true);
     Hold.Root->SetHiddenInGame(!Inside && Game.hatchOpen() <= 0., true);
+    if (!Inside) SetCloth(Game);
     Ocean->SetVisibility(!Inside);
     Corsair.Root->SetHiddenInGame(Game.pirate.sink >= 1. || (Camera.eye - Game.pirate.pose.p).length() > 1950,
                                   true);

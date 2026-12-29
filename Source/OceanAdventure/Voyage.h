@@ -339,6 +339,7 @@ class Voyage
     void sail();
     void resolveContacts();
     void floatActor(Actor &hull);
+    void foundering(const Actor &hull);
     void damage(Actor &hull, Vec at, double amount, bool ram);
     void volley();
     void launch(Round r);

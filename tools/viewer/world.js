@@ -90,8 +90,8 @@ export function world(canvas, assets, s0) {
   pulse.position.set(1.8, 6.5, 0);
   gate.add(pulse);
   scene.add(group, boat, enemy, gate);
-  const dress = rigging(boat),
-    pirate = rigging(enemy),
+  const dress = rigging(boat, assets.game.deform),
+    pirate = rigging(enemy, assets.game.deform, true),
     shadow = footShadow(boat);
   const parts = assets.game.names.map((name, i) => {
     const root =
@@ -126,8 +126,13 @@ export function world(canvas, assets, s0) {
     enemy.visible =
       s.enemySink < 1 &&
       Math.hypot(s.eye[0] - s.enemy[0], s.eye[1] - s.enemy[1]) < 1800;
-    dress(s.time, opt.climate.wind, s.spin - s.ship[3], s.holes);
-    pirate(s.time, opt.climate.wind, s.spin - s.enemy[3], s.enemyHoles);
+    dress(s.holes, s.time, opt.quality, !s.inside || opt.mode !== 0);
+    pirate(
+      s.enemyHoles,
+      s.time,
+      opt.quality,
+      enemy.visible && (!s.inside || opt.mode !== 0),
+    );
     shadow(s);
     boat.updateMatrixWorld(true);
     if (

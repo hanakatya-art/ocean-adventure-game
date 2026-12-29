@@ -218,6 +218,9 @@ export function lowerDeck(assets) {
   const root = assets.models.Hold;
   const surface = root.getObjectByName("BilgeWater");
   const cold = root.getObjectByName("Icebox");
+  const seal = new T.PointLight(0x68e5dc, 0, 2.48, 1.76);
+  seal.position.set(-7.23, 0.81, -0.57);
+  root.add(seal);
   root.traverse((o) => {
     o.userData.inside = true;
   });
@@ -230,6 +233,11 @@ export function lowerDeck(assets) {
       const active = s.inside && opt.mode === 0;
       root.visible = !!(active || (s.hatch && !s.lost));
       cold.visible = !!s.cooler;
+      seal.intensity = s.cooler
+        ? 1.78
+        : s.chapter === 2
+          ? 1.04 + 0.37 * Math.sin(s.time * 3.8)
+          : 0;
       if (!root.visible) return;
       light(s.time, day * (1 - 0.58 * opt.climate.clouds));
       u.clock.value = s.time;

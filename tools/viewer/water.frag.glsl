@@ -9,6 +9,13 @@ float OA_contact(vec2 p) {
     float halfBeam=3.25*(1.-.22*pow(min(1.,abs(p.x)*.103),2.7));
     return length(vec2(max(stern*1.85,bow*.258),p.y))-halfBeam;
 }
+// A collapsing waterline pushes a broken ring of foam out over the waves.
+float OA_founder(float gap, float sink, float noise) {
+    float life = smoothstep(.0,.13,sink)*(1.-smoothstep(.31,.95,sink));
+    float front = gap - 9.8*sink + 2.1*(noise-.5);
+    float ring = 1.-smoothstep(.12,1.87,abs(front));
+    return life*(.8*ring + .37*(1.-smoothstep(-1.3,1.,front)));
+}
 // Inputs in world metres. V points to the camera. The two maps store linear data.
 vec3 OA_seaRadiance(vec3 P, vec3 V, vec3 sun, vec4 weather, vec4 env,
                    float seconds, float spin, sampler2D ripples,
@@ -55,7 +62,9 @@ vec3 OA_seaRadiance(vec3 P, vec3 V, vec3 sun, vec4 weather, vec4 env,
     body = mix(body,body*vec3(.34,.33,.61)+vec3(.007,.003,.009),dusk);
     // Hull contact and wave shadow. The shoal term follows the *actual* island contours.
     vec2 deck = OA_relative(p,hull);
-    float gap = min(OA_contact(deck),OA_contact(OA_relative(p,enemy)));
+    vec2 edges = vec2(OA_contact(deck),OA_contact(OA_relative(p,enemy)));
+    vec2 wetEdges = edges + 7.*smoothstep(vec2(.10),vec2(.42),submerge);
+    float gap = min(wetEdges.x,wetEdges.y);
     float ship = 1.-smoothstep(-.2,1.85,gap);
     body *= (1.-ship*.73)*(1.-.37*depth.y);
     vec3 lightDir = env.x>.41 ? sun : -sun;
@@ -99,6 +108,8 @@ vec3 OA_seaRadiance(vec3 P, vec3 V, vec3 sun, vec4 weather, vec4 env,
     wake += .49*pace*(1.-smoothstep(1.8,5.2,abs(deck.y)))*smoothstep(17.,22.,aft)*(1.-smoothstep(22.,44.,aft));
     float breaker = smoothstep(.44,.98,height)*(.076+.33*env.w);
     float intensity = max(max(breaker,wake),max(strike,beach));
+    if (submerge.x>0.) intensity=max(intensity,OA_founder(edges.x,submerge.x,f.b));
+    if (submerge.y>0.) intensity=max(intensity,OA_founder(edges.y,submerge.y,f.b));
     float foam = smoothstep(.566,.937,ripple+intensity*.45)*smoothstep(.08,.51,intensity);
     foam *= .55+.45*smoothstep(.25,.85,c.b);
     vec3 surf = mix(vec3(.61,.764,.812),vec3(.296,.177,.16),dusk);

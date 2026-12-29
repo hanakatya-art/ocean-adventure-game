@@ -20,6 +20,16 @@ export async function voyage(bytes, hazards) {
     atlas.islands.push(
       Array.from(new Float32Array(memory, addr + 8 + i * 16, 4)),
     );
+  const coords = new Float32Array(memory, lib.clothPtr(), lib.clothSize());
+  // Process one mesh section at a time in the same coordinates as its GLB.
+  function deform(yard, rest, target) {
+    for (let i = 0; i < rest.length; i += coords.length) {
+      const input = rest.subarray(i, i + coords.length);
+      coords.set(input);
+      lib.deform(yard, input.length);
+      target.set(coords.subarray(0, input.length), i);
+    }
+  }
   const list = (fn) => {
     const names = [];
     for (let i = 0; ; i++) {
@@ -81,6 +91,7 @@ export async function voyage(bytes, hazards) {
     names,
     step,
     read,
+    deform,
     reset: lib.start,
     restoreLog: lib.restoreLog,
   };

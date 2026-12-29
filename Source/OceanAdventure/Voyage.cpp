@@ -1014,6 +1014,36 @@ void Voyage::floatActor(Actor &hull)
                  (ours ? bilge.bow : 0.);
     pose.roll = std::atan((sample(0, 2.8) - sample(0, -2.8)) / 5.6) * .75 - wind.cyclone * .067 + hull.roll -
                 hull.turn * .24 + .88 * hull.sink + (ours ? trim.heel + bilge.list : 0.);
+    if (hull.sink > 0. && hull.sink < .85) foundering(hull);
+}
+void Voyage::foundering(const Actor &hull)
+{
+    // Splash where the gunwale actually meets the wave, then follow the
+    // masts through the surface as the hull heels over. Chips keep floating.
+    const Pose &pose = hull.pose;
+    const Vec vertical = pose.vector({0, 0, 1});
+    for (double side : {-1., 1.})
+    {
+        const double x = 18.8 * random() - 9.3;
+        Vec p = pose.global({x, side * Beam(x), Deck(x, 0) + .16});
+        const double gap = surface(p) - p.z;
+        if (std::abs(gap) < 1.06)
+        {
+            p.z += gap;
+            burst(Foam, p, pose.vector({0., side * .47, .15}), 3);
+            if (random() < .22) burst(Chip, p, {0, 0, .18}, 1);
+        }
+        else if (gap > 1.06 && random() < .59)
+        {
+            const double mast = x < -4.5 ? -7.75 : x < 2. ? -1.08 : 5.56;
+            p = pose.global({mast, 0, 0});
+            const double height = (surface(p) - p.z) / vertical.z;
+            if (height < 0 || height > (mast < -4.5 ? 14.5 : mast < 2. ? 23.4 : 17.9)) continue;
+            p = p + vertical * height;
+            p.z = surface(p);
+            burst(Foam, p, {0, 0, -.22}, 1);
+        }
+    }
 }
 
 void Voyage::damage(Actor &hull, Vec at, double amount, bool ram)
@@ -1198,7 +1228,11 @@ void Voyage::fight()
                 burst(Spark, q.p, {0, 0, 1.}, 18);
         }
     }
-    if (pirate.lost() || !engaged || ship.lost())
+    // Keep the threat until the player has clearly sailed beyond firing
+    // range. Dropping the lock restores non-combat actions in the journal.
+    if (engaged && (pirate.lost() || ship.lost() || (ship.pose.p - pirate.pose.p).flat().length() > 136.))
+        engaged = false;
+    if (!engaged)
     {
         warning = 0;
         return;

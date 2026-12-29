@@ -27,10 +27,20 @@ struct FSeaStage
     TArray<uint8> Chart;
     FSurfaceLibrary Library;
     FSeaModel Ship, Corsair, Bori, Hold, Gate, Islands[4];
-    UPointLightComponent *Beacon = nullptr;
+    UPointLightComponent *Beacon = nullptr, *Seal = nullptr;
     UPointLightComponent *Lanterns[4]{};
     USceneComponent *Archipelago = nullptr;
     FirstSea::DeckRig Rig;
+    struct FClothSection
+    {
+        UProceduralMeshComponent *Mesh = nullptr;
+        int32 Yard = 0, Section = 0;
+        TArray<FirstSea::Vec> Rest;
+        TArray<FVector> Positions;
+    };
+    TArray<FClothSection> Sails;
+    double LastCloth = -1.;
+    void SetCloth(const FirstSea::Voyage &Game);
     UProceduralMeshComponent *Ocean = nullptr;
     UDirectionalLightComponent *Sun = nullptr;
     USkyLightComponent *Sky = nullptr;

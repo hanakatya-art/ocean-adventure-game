@@ -16,7 +16,7 @@ const swells = waves.replace("SWELL_LIST", SEA_DATA.swells);
 const header = `
   varying vec3 coord;
   uniform vec4 wx,env,hull,enemyBoat,region;
-  uniform vec2 waveBase;
+  uniform vec2 waveBase, submerge;
   uniform mat4 toShip;
   uniform float opening;
   uniform vec3 sun;
@@ -135,6 +135,7 @@ export function environment(scene, assets, renderer, fx) {
     enemyBoat: uniform(new T.Vector4()),
     region: uniform(new T.Vector4()),
     waveBase: uniform(new T.Vector2()),
+    submerge: uniform(new T.Vector2()),
     toShip: uniform(new T.Matrix4()),
     opening: uniform(0),
     camRight: uniform(vector()),
@@ -186,13 +187,9 @@ export function environment(scene, assets, renderer, fx) {
     u.waveBase.value.set(s.origin[0], s.origin[1]);
     u.toShip.value.copy(boat.matrixWorld).invert();
     u.opening.value = s.lost ? 0 : s.hatch;
-    u.hull.value.set(s.sink > 0.48 ? 1e6 : ship[0], ship[1], ship[3], s.wake);
-    u.enemyBoat.value.set(
-      s.enemySink > 0.48 ? 1e6 : enemy[0],
-      enemy[1],
-      enemy[3],
-      0,
-    );
+    u.hull.value.set(ship[0], ship[1], ship[3], s.wake);
+    u.submerge.value.set(s.sink, s.enemySink);
+    u.enemyBoat.value.set(enemy[0], enemy[1], enemy[3], 0);
     const angle = (opt.minutes / 720 - 0.5) * PI;
     const sun = u.sun.value
       .set(

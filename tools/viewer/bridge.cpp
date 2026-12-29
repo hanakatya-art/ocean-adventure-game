@@ -1,4 +1,5 @@
 #include "DeckRig.h"
+#include "SailCloth.h"
 using namespace FirstSea;
 #define LINK(name) extern "C" __attribute__((export_name(#name)))
 namespace
@@ -7,6 +8,8 @@ unsigned char chart[ChartBytes];
 Voyage world;
 DeckRig rig;
 float values[8192];
+constexpr int ClothVertices = 4096;
+float clothPositions[ClothVertices * 3];
 int offset;
 const char *labels[192];
 int labelCount;
@@ -34,6 +37,27 @@ void put(Pose p)
     put(p.scale);
 }
 } // namespace
+LINK(clothPtr) float *clothPtr()
+{
+    return clothPositions;
+}
+LINK(clothSize) int clothSize()
+{
+    return ClothVertices * 3;
+}
+LINK(deform) void deform(int yard, int length)
+{
+    if (yard < 0 || yard > EnemyPennants || length > ClothVertices * 3 || length % 3) return;
+    const SailCloth cloth(world, yard);
+    for (int i = 0; i < length; i += 3)
+    {
+        float *a = clothPositions + i;
+        const auto p = cloth.point({a[0], -a[2], a[1]});
+        a[0] = float(p.x);
+        a[1] = float(p.z);
+        a[2] = float(-p.y);
+    }
+}
 LINK(chartPtr) unsigned char *chartPtr()
 {
     return chart;

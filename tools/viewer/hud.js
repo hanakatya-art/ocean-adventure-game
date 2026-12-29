@@ -37,7 +37,7 @@ const notices = [
   "해적선과 충돌했습니다",
   "과녁 명중",
   "권총 발사",
-  "돛을 펴고 바람이 앞쪽에서 올 때 속도를 내세요",
+  "닻을 올리고 옆바람에서 전진 속도를 내세요",
   "맞바람을 넘습니다 · 큰돛부터 전환",
   "반대편에서 바람을 받습니다",
   "뱃머리 돌리기를 멈췄습니다",
@@ -637,6 +637,14 @@ export function hud(opt, scene) {
     if (alert)
       put(els.warning, "해적선 포격 임박 · " + s.warning.toFixed(1) + "초");
     let message = notices[s.notice] || "";
+    if (s.notice === 19) {
+      if (s.anchorGoal || s.anchor) message = "먼저 닻을 올리세요";
+      else if (s.canvas < 0.2) message = "돛을 20% 이상 펼치세요";
+      else if (Math.abs(s.windFrom) > 105)
+        message = "옆바람이 될 때까지 뱃머리를 바람 쪽으로 돌리세요";
+      else if (s.steerage < 1.45)
+        message = "물을 가르는 전진 속력이 2.8노트 이상 필요합니다";
+    }
     if (s.resetTime > 0.14)
       message = "다시 출항　" + percent(s.resetTime / 1.25);
     else if ([8, 9, 16].includes(s.notice) && s.damage > 0)

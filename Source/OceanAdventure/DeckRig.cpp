@@ -1,4 +1,5 @@
 #include "DeckRig.h"
+#include "SailCloth.h"
 
 namespace FirstSea
 {
@@ -247,8 +248,6 @@ void DeckRig::rigging(const Voyage &v)
         link.scale.z = (b - a).length();
         gear[BraceStart + n] = link;
     };
-    constexpr double tops[] = {13.82, 20.96, 11.31, 16.32};
-    constexpr double spans[] = {6.75, 3.44, 4.67, 2.55};
     // Positions are measured on the restored Windward model before bracing.
     constexpr Vec clews[][2] = {{{-5.05, -5.24, 5.15}, {3.81, 4.92, 5.53}},
                                 {{-3.43, -3.38, 14.75}, {2.13, 3.17, 15.12}},
@@ -258,7 +257,7 @@ void DeckRig::rigging(const Voyage &v)
     for (int j = 0; j < 4; ++j)
     {
         const double mast = j < 2 ? -1.08 : 5.56;
-        const Vec pivot{mast, 0, tops[j]};
+        const Vec pivot{mast, 0, YardTop[j]};
         const double turn = v.yardAngle(j) + .72;
         const double height = .057 + .943 * v.sailHeight(j);
         const Pose &yard = gear[YardStart + j] = Pivot(pivot, turn);
@@ -267,26 +266,22 @@ void DeckRig::rigging(const Voyage &v)
         {
             const int n = 2 * j + end;
             const double side = end ? 1. : -1.;
-            Vec tip = pivot + Vec{.29, 0, .09} + original * (side * spans[j]);
+            Vec tip = pivot + Vec{.29, 0, .09} + original * (side * YardSpan[j]);
             Vec pin = j < 2 ? Vec{-5.66, side * 2.82, 4.36} : Vec{-.98, side * 3.26, 2.51};
             run(n, yard.global(tip), pin);
-            Vec corner = clews[j][end];
-            corner.z = tops[j] + height * (corner.z - tops[j]);
+            Vec corner = SailCloth(v, j).point(clews[j][end]);
+            corner.z = YardTop[j] + height * (corner.z - YardTop[j]);
             Vec sheet = j < 2 ? Vec{-.41, side * 3.28, 2.51} : Vec{3.75, side * 3.13, 2.51};
             if (j % 2)
-                sheet = gear[YardStart + j - 1].global(Vec{mast + .29, 0, tops[j - 1] + .09} +
-                                                       original * (side * spans[j - 1] * .66));
+                sheet = gear[YardStart + j - 1].global(Vec{mast + .29, 0, YardTop[j - 1] + .09} +
+                                                       original * (side * YardSpan[j - 1] * .66));
             run(8 + n, cloth.global(corner), sheet);
         }
     }
-    const Vec lateenHead{-12.93, .17, 16.46};
-    Pose lateen = gear[YardStart + 4] = Pivot({-7.75, 0, 0}, v.yardAngle(4));
-    const double scale = .13 + .87 * v.sailHeight(4);
-    lateen.scale = {scale, scale, scale};
-    lateen.p = gear[YardStart + 4].global(lateenHead) - lateen.vector(lateenHead * scale);
-    gear[15] = lateen;
-    run(16, lateen.global(Vec{-12.13, .66, 6.55} * scale), {-10, .18, 4.89});
-    run(17, lateen.global(Vec{-5.87, -.51, 7.4} * scale), {-6.97, -.5, 4.21});
+    const SailCloth lateen(v, Mizzen);
+    const Pose &spar = gear[15] = gear[YardStart + Mizzen] = Pivot({-7.75, 0, 0}, v.yardAngle(Mizzen));
+    run(16, spar.global(lateen.point({-12.13, .66, 6.55})), {-10, .18, 4.89});
+    run(17, spar.global(lateen.point({-5.87, -.51, 7.4})), {-6.97, -.5, 4.21});
     gear[GratingNode] = Pivot({2.11, 0, 2.224}, 0, -1.58 * v.hatchOpen());
 }
 void DeckRig::hold(const Voyage &v)
@@ -462,7 +457,7 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
         if (c.manned == Locker || (c.manned == Walk && c.destination == Walk && !c.moving &&
                                    (v.notice == CoolerFitted || v.notice == Supplies) && c.foot.x < -6.7))
         {
-            return {b.global({-6.02, -1.72, 1.23}), b.global({-7.45, 0, .43}), 68., .96};
+            return {b.global({-6.81, 1.84, 1.21}), b.global({-7.43, 0, .47}), 75., .96};
         }
         double yaw = azimuth;
         double boom = 3.28;

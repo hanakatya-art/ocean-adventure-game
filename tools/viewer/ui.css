@@ -1152,7 +1152,7 @@ button.primary kbd {
   color: var(--muted);
 }
 
-/* 0.7 — leave the original instrument cluster clear of the new items. */
+/* Keep the instrument cluster clear of the equipment strip. */
 :root {
   --muted: #bed7dd;
   --line: #fff1c350;
@@ -1669,16 +1669,14 @@ button.primary kbd {
 }
 #bilgeInfo.compact {
   left: auto;
-  right: var(--edge);
-  top: calc(var(--edge) + 62px);
+  right: calc(var(--edge) + 154px);
+  top: calc(var(--edge) + 60px);
+  width: 133px;
+  padding: 4px;
 }
 #bilgeInfo.compact .rig-title,
 #bilgeInfo.compact .bilgeGauge {
   display: none;
-}
-#bilgeInfo.compact {
-  width: 133px;
-  padding: 4px;
 }
 #ui.inHold #telemetry,
 #ui.inHold
@@ -1701,7 +1699,7 @@ button.primary kbd {
   #bilgeInfo {
     width: 154px;
     padding: 8px;
-    top: calc(var(--edge) + 144px);
+    top: calc(var(--edge) + 157px);
     font-size: 11px;
   }
   #bilgeInfo .rig-title span {
@@ -1720,13 +1718,23 @@ button.primary kbd {
 @media (max-height: 500px), (max-width: 470px) {
   #bilgeInfo {
     width: 137px;
-    top: calc(var(--edge) + 95px);
+  }
+  #bilgeInfo .rig-title {
+    display: none;
+  }
+}
+@media (max-height: 500px) {
+  #bilgeInfo {
+    top: calc(var(--edge) + 121px);
   }
   #ui.inHold #bilgeInfo {
     top: calc(var(--edge) + 62px);
   }
-  #bilgeInfo .rig-title {
-    display: none;
+}
+@media (max-width: 620px) {
+  #bilgeInfo.compact {
+    right: var(--edge);
+    top: calc(var(--edge) + 152px);
   }
 }
 
@@ -1887,6 +1895,7 @@ button.primary kbd {
   #journal.starboard {
     right: calc(var(--edge) + 2px);
     top: calc(var(--edge) + 97px);
+    width: min(156px, calc(100vw - 192px));
   }
   .journal-top {
     font-size: 11px;
@@ -1917,6 +1926,17 @@ button.primary kbd {
   }
   #survey {
     top: 12%;
+  }
+}
+@media (max-width: 348px) {
+  #journal.starboard #nextKey {
+    display: none;
+  }
+  #journal.starboard .journal-top {
+    font-size: 10px;
+  }
+  #bilgeInfo.compact {
+    width: 128px;
   }
 }
 @media (max-height: 540px) and (min-width: 621px) {

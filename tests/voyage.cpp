@@ -1,4 +1,5 @@
 #include "../Source/OceanAdventure/DeckRig.h"
+#include "../Source/OceanAdventure/SailCloth.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -235,8 +236,15 @@ void holdTest()
     assert(firstDepth < -.18 && !sinking.ship.lost());
     wait(sinking, 1300);
     assert(sinking.ship.pose.p.z < firstDepth);
-    wait(sinking, 5400);
-    assert(sinking.ship.lost() && sinking.ship.sink > .98);
+    for (int frame = 0; frame < 5200 && sinking.ship.sink < .23; ++frame)
+        wait(sinking, 1);
+    assert(sinking.ship.lost() && sinking.ship.sink > .22);
+    int splash = 0;
+    for (const auto &piece : sinking.pieces)
+        if (piece.type == Foam && piece.life > 0) ++splash;
+    assert(splash > 0);
+    wait(sinking, 560);
+    assert(sinking.ship.sink > .98);
     sinking.advance(.05, 0, Restart);
     assert(!sinking.ship.lost() && !sinking.crew.below && !sinking.ship.flooding);
     std::puts("Hatch, below-deck navigation, ten leaks, pump, sinking and recovery OK");
@@ -290,6 +298,33 @@ void yardTest()
         assert(sign * v.trim.windFrom < -67. * Rad && sign * v.trim.fore > 0 && v.headway() > 1.);
     }
     std::puts("Manual bracing, reefing and both tacks under apparent wind OK");
+}
+void clothTest()
+{
+    auto v = fresh();
+    v.canvas = 1.;
+    v.trim.apparentSpeed = 7.;
+    v.trim.apparent = v.trim.main;
+    const Vec yard{-1.08, 0., YardTop[0]}, normal = Forward(-.72);
+    const Vec middle = yard + normal * 2.18 - Vec{0, 0, 4.};
+    const auto drawing = SailCloth(v, 0);
+    v.trim.apparent += Pi * .5;
+    const auto loose = SailCloth(v, 0);
+    v.clock += .3;
+    const auto shiver = SailCloth(v, 0);
+    assert((drawing.point(middle) - loose.point(middle)).dot(normal) > 1.2);
+    assert((shiver.point(middle) - loose.point(middle)).length() > .05);
+    assert((loose.point(yard) - yard).length() < 1.e-8);
+    v.canvas = 0.;
+    const auto furled = SailCloth(v, Mizzen);
+    Vec head{-12.93, .17, 16.46}, foot{-5.87, -.51, 7.40}, corner{-12.13, .66, 6.55};
+    assert((furled.point(head) - head).length() < 1.e-8 && (furled.point(foot) - foot).length() < 1.e-8);
+    assert((furled.point(corner) - corner).length() > 4.);
+    v.ship.velocity = {4., 0., 0.};
+    Vec pole{-1.08, 0., 23.3}, tail = pole + Vec{2.2, -1.2, 0.};
+    Vec apparent = Forward(v.windAngle()) * v.wind.wind - v.ship.velocity;
+    assert((SailCloth(v, Pennants).point(tail) - pole).flat().unit().dot(apparent.unit()) > .99);
+    std::puts("Sails fill, shiver and gather at the spars. Pennants follow apparent wind OK");
 }
 void firstVoyage()
 {
@@ -370,7 +405,15 @@ void gunnery()
     assert(v.predict(dots, count) == Them);
     v.advance(0, 0, Act);
     wait(v, 60);
-    assert(v.pirate.health == 64);
+    assert(v.pirate.health == 64 && v.engaged);
+    auto escaped = v;
+    escaped.ship.pose.p = {500., 500.};
+    wait(escaped, 1);
+    assert(!escaped.engaged && escaped.warning == 0);
+    auto defeated = v;
+    defeated.pirate.destroyed = true;
+    wait(defeated, 1);
+    assert(!defeated.engaged && defeated.warning == 0);
     wait(v, 275);
     assert(v.ship.health == 76 && v.ship.holes);
     use(v, Patch);
@@ -393,6 +436,7 @@ int main(int argc, char **)
     repairs();
     sailing();
     yardTest();
+    clothTest();
     holdTest();
     firstVoyage();
     gunnery();
