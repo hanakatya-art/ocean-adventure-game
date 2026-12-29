@@ -71,6 +71,9 @@ export function sound() {
       "hammerHits",
       "practiceHits",
       "strokes",
+      "bites",
+      "landed",
+      "bells",
     ]) {
       const play = s[name] > counters[name];
       counters[name] = s[name];
@@ -78,6 +81,15 @@ export function sound() {
       if (name === "hammerHits" || name === "practiceHits") {
         hit(440, 0.14, 0.175);
         noise(3900, 0.14, 0.14, 840);
+      }
+      if (name === "bells") {
+        hit(202, 1.6, 0.19);
+        hit(391, 1.38, 0.06);
+        noise(730, 0.85, 0.045, 125);
+      }
+      if (name === "bites" || name === "landed") {
+        noise(2100, 0.38, 0.125, 480);
+        hit(name === "bites" ? 610 : 385, 0.19, 0.065);
       }
       if (name === "strokes") {
         hit(128, 0.24, 0.09);

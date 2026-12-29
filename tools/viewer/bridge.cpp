@@ -43,6 +43,14 @@ LINK(start) void start()
     world.chart = chart;
     world.reset();
 }
+LINK(restoreLog) void restoreLog(int chapter)
+{
+    if (chapter >= FindShoal && chapter <= Fitted)
+    {
+        world.trip.chapter = Chapter(chapter);
+        world.trip.reveal = chapter == FindShoal ? 0. : 1.;
+    }
+}
 LINK(advance)
 void advance(double dt, int held, int taps, int goal, double x, double y, double z, double a, double b,
              double c, double waves, double wind, double cyclone, double current)
@@ -155,6 +163,23 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(discharge, world.bilge.discharge);
     FIELD(depth, world.bilge.depth);
     FIELD(strokes, world.bilge.strokes);
+    FIELD(chapter, world.trip.chapter);
+    FIELD(food, world.trip.food);
+    FIELD(capacity, world.trip.capacity());
+    FIELD(meal, world.trip.meal);
+    FIELD(cooler, world.trip.chapter == Fitted);
+    FIELD(fishing, world.trip.fishing);
+    FIELD(fishTime, world.trip.fishTime);
+    FIELD(biteTime, BiteTime);
+    FIELD(bites, world.trip.bites);
+    FIELD(landed, world.trip.landed);
+    FIELD(bells, world.trip.bells);
+    FIELD(signal, world.signal());
+    FIELD(survey, world.trip.survey / InspectTime);
+    FIELD(gateRange, SurveyRange);
+    FIELD(gateDistance, world.gateDistance());
+    FIELD(atGate, world.atGate());
+    FIELD(floatNode, LimbCount + BobberNode);
     FIELD(leakNode, LimbCount + LeakStart);
     FIELD(floodNode, LimbCount + FloodNode);
     FIELD(swing, c.swing);
@@ -187,6 +212,8 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     put(e.pose);
     put(rig.body);
     put(IslandsAt(s.pose.p));
+    put(world.gate());
+    put(world.bell());
     put(world.waveOrigin);
     put(world.currentVelocity);
     for (double leak : world.bilge.leaks)

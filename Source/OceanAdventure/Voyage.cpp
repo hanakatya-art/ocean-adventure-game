@@ -183,6 +183,8 @@ Station Voyage::station(int place) const
     if (place == Hatch)
         return crew.below ? Station{{.42, -.94, HoldDeck}, 0} : Station{{.08, 0, Deck(.08, 0)}, 0};
     if (place == Pump) return {{-2.14, 0, HoldDeck}, Pi};
+    if (place == Angling) return {{2.57, 2.71, Deck(2.57, 2.71)}, Pi * .5};
+    if (place == Locker) return {{-7.03, 0, HoldDeck}, Pi};
     Station s = Spot(place);
     if (place < FirstGun || place >= StationCount) return s;
     int g = place - FirstGun;
@@ -280,11 +282,14 @@ double Voyage::surface(Vec p, double future) const
     }
     return z * wind.waves;
 }
-void Voyage::reset()
+void Voyage::reset(bool keepLog)
 {
+    const auto chapter = keepLog ? trip.chapter : FindShoal;
     const auto *map = chart;
     const auto climate = wind;
     *this = Voyage{};
+    trip.chapter = chapter;
+    trip.reveal = chapter > FindShoal ? 1. : 0.;
     chart = map;
     wind = climate;
     currentVelocity = WaterAt({}, 0, 0, wind, {}).mean;
@@ -307,7 +312,7 @@ int Voyage::nearest() const
     int place = Walk;
     for (int i = 0; i < PlaceCount; ++i)
     {
-        if (i == Patch || (i != Hatch && (i == Pump) != crew.below)) continue;
+        if (i == Patch || (i != Hatch && (i == Pump || i == Locker) != crew.below)) continue;
         Vec at = station(i).at;
         double d = (at - crew.foot).flat().length();
         if (i == Hatch)
@@ -412,12 +417,14 @@ void Voyage::command(int destination)
         crew.foot = workSite(crew.patch);
     }
     following = Walk;
-    if ((crew.below && destination >= Wheel && destination < StationCount) ||
-        (!crew.below && destination == Pump))
+    if ((crew.below && ((destination >= Wheel && destination < StationCount) || destination == Angling)) ||
+        (!crew.below && (destination == Pump || destination == Locker)))
     {
         following = destination;
         destination = Hatch;
     }
+    trip.fishing = Stowed;
+    trip.fishTime = 0;
     crew.manned = crew.destination = Walk;
     crew.tool = EmptyHands;
     crew.scoped = false;
@@ -462,7 +469,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
 {
     if ((pressed & Restart) && ship.lost())
     {
-        reset();
+        reset(true);
         resetHeld = true;
         return;
     }
@@ -506,6 +513,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
     if (pressed & Act)
     {
         if (crew.manned >= FirstGun && crew.manned < StationCount) volley();
+        if (crew.manned == Angling) reel();
         if (crew.manned == Wheel) rudder = 0;
         if (crew.manned == Sheets) canvasGoal = canvasGoal > .5 ? 0 : 1;
         if (crew.manned == Walk && crew.destination == Walk)
@@ -549,7 +557,7 @@ void Voyage::walk(int held, Vec viewForward)
     targetKick = ShiftToward(targetKick, 0., H * 1.75);
     bool running =
         crew.manned == Walk && crew.destination == Walk && (lon || lat) && (held & Run) && !crew.scoped;
-    crew.sprint = ShiftToward(crew.sprint, running ? 1. : 0., H * 5.5);
+    crew.sprint = ShiftToward(crew.sprint, running && trip.food > 0 ? 1. : 0., H * 5.5);
     Vec prev = crew.foot;
     if (crew.manned == Walk)
     {
@@ -660,7 +668,7 @@ void Voyage::walk(int held, Vec viewForward)
         mend();
     else if (crew.manned == Hatch)
         climbLadder();
-    else if (crew.manned == Pump)
+    else if (crew.manned == Pump || crew.manned == Angling || crew.manned == Locker)
         crew.work = 1.;
     else
         aimGun(lat, lon);
@@ -1322,7 +1330,7 @@ void Voyage::step(int held, Vec viewForward)
         resetTime += H;
         if (resetTime >= 1.25 - 1.e-9)
         {
-            reset();
+            reset(true);
             resetHeld = true;
             return;
         }
@@ -1337,6 +1345,7 @@ void Voyage::step(int held, Vec viewForward)
         }
         sail();
         flooding();
+        if (!ship.lost()) expedition();
     }
     fight();
     if (ship.lost())
@@ -1345,6 +1354,8 @@ void Voyage::step(int held, Vec viewForward)
         ship.turn = 0;
         if (crew.manned == Patch) crew.foot = workSite(crew.patch);
         crew.destination = crew.manned = Walk;
+        trip.fishing = Stowed;
+        trip.survey = 0;
         crew.tool = EmptyHands;
         crew.scoped = false;
         crew.patch = -1;

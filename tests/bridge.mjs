@@ -20,6 +20,7 @@ function modelNodes(name) {
 const props = new Set([
   ...modelNodes("Equipment"),
   ...modelNodes("Refit"),
+  ...modelNodes("Angler"),
   ...modelNodes("Hold"),
 ]);
 for (const name of [
@@ -104,3 +105,44 @@ assert(
     manual.braceFore === initial.braceFore,
 );
 console.log("Floodwater, pumping, ladder and independent yards OK");
+
+// Same controls as the journal buttons. Tracking chapters across reloads
+// must unlock the reward exactly once without restoring per-trip food.
+assert.deepEqual(modelNodes("TideGate").sort(), ["Gate", "Inlay", "TideBell"]);
+game.reset();
+s = game.read(view);
+assert.equal(s.gate[6], 0);
+const until = (predicate, label) => {
+  for (let i = 0; i < 72 && !predicate(s); ++i) s = tick(0.25);
+  assert(predicate(s), label);
+};
+s = tick(0.25, 0, 0, 12);
+until((state) => state.fishing === 3, "bite at the port rail");
+assert.equal(game.names[s.floatNode], "Bobber");
+assert(s.parts[s.floatNode][6] > 0);
+s = tick(0.25, 0, 16);
+until((state) => state.chapter === 1, "silver scale");
+assert.equal(s.food, 3);
+assert.equal(s.gate[6], 1);
+s = tick(0.25, 0, 0, 1);
+until((state) => state.station === 1, "at the braces");
+s = tick(0.25, 0, 16);
+until((state) => state.gateDistance <= state.gateRange, "within sight");
+s = tick(0.25, 0, 0, 2);
+until((state) => state.atGate, "safe anchorage");
+assert.equal(s.hp, 100);
+s = tick(0.25, 0, 4096);
+until((state) => state.signal > 0.5, "the bell responds");
+assert(s.survey > 0 && s.scoped);
+until((state) => state.chapter === 2, "seal read");
+assert.equal(s.bells, 3);
+s = tick(0.25, 0, 0, 13);
+until((state) => state.cooler, "icebox fitted");
+assert(s.inside && s.capacity === 6);
+game.reset();
+game.restoreLog(3);
+s = game.read(view);
+assert(s.cooler && s.capacity === 6 && s.food === 2);
+game.restoreLog(99);
+assert.equal(game.read(view).chapter, 3);
+console.log("Fishing, a real crossing, gate survey and persistent reward OK");

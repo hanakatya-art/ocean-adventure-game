@@ -14,6 +14,8 @@ const places = [
   "선체 수리",
   "사다리",
   "배수 펌프",
+  "낚싯대",
+  "식량 보관함",
 ];
 const notices = [
   "",
@@ -50,6 +52,17 @@ const notices = [
   "갑판에서 사용할 수 있습니다",
   "물이 차오릅니다 · F 수리 후 U 배수",
   "침몰 위험 · U 배수 펌프",
+  "입질이 왔어요!",
+  "은빛 비늘에 새겨진 암초를 해도에 옮겼습니다",
+  "물고기 한 마리 · 식량 한 끼",
+  "놓쳤어요 · 다음 입질을 기다리세요",
+  "아직이에요 · 찌가 잠길 때 낚아채세요",
+  "보관함이 가득 차 물고기를 놓아줬습니다",
+  "식량 소진 · 물고기를 낚으면 다시 달릴 수 있어요",
+  "종이 세 번 울리자 선창에서 자물쇠가 풀렸습니다",
+  "보냉고 설치 완료 · 이제 여섯 끼를 보관할 수 있어요",
+  "선창의 식량을 확인했습니다",
+  "한 끼를 먹었습니다",
 ];
 const viewNames = [
   "갑판",
@@ -77,6 +90,7 @@ const items = [
   ["X", "pistol", "권총"],
   ["G", "scope", "망원경"],
   ["O", "ladder", "선창"],
+  ["I", "fish", "낚시"],
   ["M", "map", "해도"],
 ];
 const key = (k) => "<kbd>" + k + "</kbd>";
@@ -170,6 +184,84 @@ function trimPanel(els, s, opt) {
             : "배에서 느끼는 바람 " + s.apparentSpeed.toFixed(1) + " m/s",
   );
 }
+function nextTask(s) {
+  if (s.chapter === 2) return ["locker", "선창 보관함 열기"];
+  if (s.chapter !== 1) return ["I", s.chapter ? "식량 낚기" : "은빛고기 낚기"];
+  if (s.below) return ["O", "갑판으로"];
+  if (s.atGate && s.anchorGoal) return ["G", "종을 살펴보기"];
+  if (s.station === 2) return ["", s.anchorGoal ? "정박 중" : "닻 올리는 중"];
+  if (s.gateDistance <= s.gateRange) return ["7", "석문 앞에 정박"];
+  if (s.anchorGoal) return ["7", "닻 올리기"];
+  if (s.canvasGoal < 0.1)
+    return s.station === 1 ? ["Space", "돛 펼치기"] : ["6", "돛줄 잡기"];
+  const course = degrees(route(s, s.gate).angle);
+  return [
+    s.station === 0 ? "M" : "5",
+    "석문 " + course + " · " + range(s.gateDistance),
+  ];
+}
+function journal(els, scene, s, opt) {
+  const playing = !opt.menu && !s.lost && opt.mode === 0;
+  const angling = s.station === 12 && s.fishing < 5;
+  const atYards = s.station === 1 || s.station === 0;
+  const show =
+    playing &&
+    !s.scoped &&
+    !s.engaged &&
+    !s.wounds &&
+    !s.flood &&
+    !angling &&
+    s.goal < 0 &&
+    (s.station < 3 || s.station === 12) &&
+    !s.tool;
+  els.journal.hidden = !show;
+  if (show) {
+    const [code, text] = nextTask(s);
+    els.journal.classList.toggle("starboard", atYards || !!s.below);
+    els.journal.classList.toggle("done", !!s.cooler);
+    put(
+      els.chapter,
+      s.cooler ? "보냉고" : "첫 항해　" + (s.chapter + 1) + " / 3",
+    );
+    put(els.provisions, "식량 " + s.food + " / " + s.capacity);
+    els.provisions.classList.toggle("empty", s.food === 0);
+    els.provisions.title = "다음 식사까지 " + Math.ceil(s.meal) + "초";
+    put(
+      els.objective,
+      [
+        "비늘에 새겨진 지도",
+        "물비늘 석문 · " + range(s.gateDistance),
+        "세 번 울리는 바다",
+        "첫 항해 완료",
+      ][s.chapter],
+    );
+    els.nextStep.dataset.key = code;
+    els.nextStep.disabled = !code;
+    els.nextKey.hidden = !code;
+    put(els.nextKey, code === "locker" ? "Enter" : code);
+    put(els.task, text);
+  }
+  els.survey.hidden = !playing || !s.survey;
+  if (!els.survey.hidden) els.listen.style.width = percent(s.survey);
+  const pos =
+    playing &&
+    angling &&
+    (s.fishing === 2 || s.fishing === 3) &&
+    scene.project(s.parts[s.floatNode], true, 0.22);
+  els.floatHint.hidden =
+    !pos ||
+    pos[0] < 55 ||
+    pos[0] > innerWidth - 80 ||
+    pos[1] < 100 ||
+    pos[1] > innerHeight - 110;
+  if (!els.floatHint.hidden) {
+    els.floatHint.style.left = pos[0] + "px";
+    els.floatHint.style.top = pos[1] + "px";
+    els.floatHint.classList.toggle("bite", s.fishing === 3);
+    put(els.floatHint, s.fishing === 3 ? "입질!" : "찌");
+  }
+}
+
 function context(s, opt) {
   const action = (k, text, code = k) =>
     '<button data-key="' +
@@ -212,6 +304,31 @@ function context(s, opt) {
     ];
   if (s.station === 2)
     return [s.anchorGoal ? "닻 내리는 중" : "닻 올리는 중", cancel];
+  if (s.station === 13)
+    return [
+      s.chapter === 2
+        ? "보냉고 설치 중"
+        : "식량 " + s.food + " / " + s.capacity + "끼",
+      cancel,
+    ];
+  if (s.station === 12) {
+    const states = [
+      "준비 중",
+      "줄 던지는 중",
+      "찌를 지켜보세요",
+      "지금 낚아채세요!",
+      "끌어올리는 중",
+      "은빛고기 · " + s.food + " / " + s.capacity + "끼",
+    ];
+    return [
+      states[s.fishing],
+      (s.fishing === 3
+        ? action("Space", "낚아채기")
+        : s.fishing === 5
+          ? action("Space", "다시 던지기")
+          : "") + cancel,
+    ];
+  }
   if (s.station === 10)
     return [s.below ? "갑판으로 올라가는 중" : "선창으로 내려가는 중", ""];
   if (s.station === 11)
@@ -264,11 +381,8 @@ function context(s, opt) {
             : places[s.nearby],
         )
       : "";
-  if (s.below)
-    return [
-      "",
-      s.nearby === 10 || s.nearby === 11 ? use : action("O", "갑판으로"),
-    ];
+  if (s.below) return ["", s.nearby >= 10 ? use : action("O", "갑판으로")];
+  if (s.survey > 0) return ["", action("Q", "관측 중단")];
   if (s.tool) {
     const label =
       s.tool === 1
@@ -334,8 +448,8 @@ function stationMarkers(els, scene) {
         x > innerWidth - 24 ||
         y < 76 ||
         y > innerHeight - 112 ||
-        (x < 255 && y < 208) ||
-        (x > innerWidth - 106 && Math.abs(y - innerHeight / 2) < 168) ||
+        (x < 273 && y < 323) ||
+        (x > innerWidth - 106 && Math.abs(y - innerHeight / 2) < 218) ||
         (Math.abs(x - innerWidth * 0.48) < innerHeight * 0.145 &&
           Math.abs(y - innerHeight * 0.49) < innerHeight * 0.215) ||
         visible.some(([px, py]) => Math.hypot(px - x, py - y) < 54)
@@ -412,7 +526,8 @@ export function hud(opt, scene) {
       return;
     }
     els.lens.hidden = !(s.scoped && opt.mode === 0);
-    els.reticle.hidden = !((s.scoped || s.tool === 2) && opt.mode === 0);
+    els.reticle.hidden =
+      !!s.survey || !((s.scoped || s.tool === 2) && opt.mode === 0);
     els.ui.classList.toggle("looking", !els.lens.hidden);
     // Heading is north-clockwise. Simulation angles are east-counterclockwise.
     put(els.heading, cardinal(s.ship[3]));
@@ -444,7 +559,7 @@ export function hud(opt, scene) {
     );
     els.hit.style.opacity = opt.reduced ? 0 : Math.min(0.95, s.shock);
     const destination = route(s, opt.mark);
-    els.goal.hidden = !destination;
+    els.goal.hidden = !destination || !!s.inside || !!s.lost;
     if (destination)
       put(
         els.goal,
@@ -506,7 +621,8 @@ export function hud(opt, scene) {
     const on = s.goal >= 0 ? s.goal : s.station;
     select(els.deck, on < 3 ? on : on < 6 ? 3 : on < 9 ? 4 : on === 9 ? 5 : -1);
     els.deck.lastElementChild.dataset.alarm = String(!!s.wounds && on !== 9);
-    select(els.equipment, on === 10 ? 3 : s.tool - 1);
+    select(els.equipment, on === 10 ? 3 : on === 12 ? 4 : s.tool - 1);
+    journal(els, scene, s, opt);
     pressed(run, opt.run);
     put(run, opt.run ? "걷기" : "달리기");
     const [status, html] = context(s, opt);
@@ -530,6 +646,7 @@ export function hud(opt, scene) {
     put(els.report, message);
     const distance = Math.hypot(s.ship[0] - s.enemy[0], s.ship[1] - s.enemy[1]);
     els.enemyTag.hidden =
+      !!s.survey ||
       !(
         s.engaged ||
         (s.station >= 3 && s.station < 9) ||

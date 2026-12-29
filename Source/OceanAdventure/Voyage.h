@@ -55,6 +55,8 @@ enum Place
     Patch = 9,
     Hatch,
     Pump,
+    Angling,
+    Locker,
     PlaceCount
 };
 enum Button
@@ -129,7 +131,18 @@ enum Notice
     PumpClear,
     UseAbove,
     TakingWater,
-    AbandonShip
+    AbandonShip,
+    FishOn,
+    GotScale,
+    GotMeal,
+    FishGone,
+    TooSoon,
+    SuppliesFull,
+    Hungry,
+    BellEcho,
+    CoolerFitted,
+    Supplies,
+    FoodEaten
 };
 enum ParticleKind
 {
@@ -200,6 +213,32 @@ struct Bilge
     int strokes = 0;
     double height(double x, double y) const { return HoldDeck + depth + x * along + y * across; }
 };
+enum Chapter
+{
+    FindShoal,
+    ChartGate,
+    ReadSeal,
+    Fitted
+};
+enum Fishing
+{
+    Stowed,
+    Casting,
+    Waiting,
+    Biting,
+    Hauling,
+    Landed
+};
+constexpr Vec GateSite{55., -1., 0.};
+constexpr double SurveyRange = 42., BiteTime = 2.6, InspectTime = 4.8;
+struct Expedition
+{
+    Chapter chapter = FindShoal;
+    Fishing fishing = Stowed;
+    double fishTime = 0, nextBite = 0, meal = 150., reveal = 0., survey = 0.;
+    int food = 2, bites = 0, landed = 0, bells = 0;
+    int capacity() const { return chapter == Fitted ? 6 : 3; }
+};
 struct Climate
 {
     double waves = .64, wind = 6, cyclone = 0, current = .12;
@@ -224,6 +263,7 @@ class Voyage
     Climate wind;
     SailTrim trim;
     Bilge bilge;
+    Expedition trip;
     Vec currentVelocity, waveOrigin;
     double clock = 0, spin = 0, canvas = 0, canvasGoal = 0, rudder = 0, anchor = 0, anchorGoal = 0, drive = 0;
     double reload[6]{}, aim[6]{}, elevation[6]{};
@@ -236,7 +276,12 @@ class Voyage
     Particle pieces[ParticleCount]{};
     int weaponEvents = 0, hitEvents = 0, waterEvents = 0, enemyEvents = 0, swings = 0, pistolShots = 0,
         hammerHits = 0, practiceHits = 0;
-    void reset();
+    void reset(bool keepLog = false);
+    double gateDistance() const { return (GateSite - ship.pose.p.flat()).length(); }
+    bool atGate() const { return gateDistance() <= SurveyRange && anchor > .94; }
+    Pose gate() const;
+    Pose bell() const;
+    double signal() const;
     void advance(double dt, int held, int pressed, int destination = Walk, Vec viewForward = {},
                  Vec viewEye = {});
     Station station(int place) const;
@@ -275,6 +320,8 @@ class Voyage
     void step(int held, Vec viewForward);
     bool canMove(Vec a, Vec b) const;
     bool plan(Vec destination);
+    void expedition();
+    void reel();
     void climbLadder();
     void flooding();
     void command(int destination);

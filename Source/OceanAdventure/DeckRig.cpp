@@ -304,6 +304,21 @@ void DeckRig::hold(const Voyage &v)
         gear[LeakStart + i] = v.ship.broken(i) && !fixing ? Breach(i) : Hidden();
         gear[PlugStart + i] = (v.ship.patches & (1 << i)) || fixing ? Breach(i) : Hidden();
     }
+    if (c.manned == Locker)
+    {
+        const double reach = Ease(0., .44, c.timer) * Ease(1.55, 1.18, c.timer);
+        limbs[0] = Pivot({0, 0, .38}, .06 * reach, -.32 * reach);
+        limbs[0].p.z -= .08 * reach;
+        limbs[1] = Pivot({0, 0, 1.057}, 0, -.24 * reach);
+        limbs[1].p = limbs[1].p + limbs[0].global({0, 0, 1.057}) - Vec{0, 0, 1.057};
+        for (int i = 0; i < 2; ++i)
+        {
+            const double side = i ? -1. : 1.;
+            Grip(limbs[8 + i], limbs[2 + i], limbs[0], side,
+                 {.39, side * .17, .73 + .15 * std::sin(5.7 * c.timer + side)}, reach);
+        }
+        return;
+    }
     if (c.manned != Hatch && c.manned != Pump) return;
     const bool pump = c.manned == Pump;
     const double weight = pump ? .5 - .5 * std::sin(2. * Pi * bilge.phase) : c.work;
@@ -324,6 +339,61 @@ void DeckRig::hold(const Voyage &v)
         limbs[4 + i].p.x += (pump ? .075 * side : .11) * weight;
         limbs[4 + i].p.z += pump ? 0. : .18 * reach;
     }
+}
+void DeckRig::angler(const Voyage &v)
+{
+    gear[LeaderNode] = gear[BobberNode] = gear[FishNode] = Hidden();
+    if (v.crew.manned != Angling) return;
+    const auto &trip = v.trip;
+    const double t = trip.fishTime;
+    const double cast = trip.fishing == Casting ? Ease(.27, .86, t) : 1.;
+    const double tug = trip.fishing == Biting ? .55 + .45 * std::sin(17. * t) : 0.;
+    const double pull = trip.fishing == Landed ? 1. : trip.fishing == Hauling ? Ease(0., 1., t) : 0.;
+    const double effort = std::sin(Pi * pull);
+    const double lift = .15 + 1.12 * (1. - cast) - .19 * tug + .72 * pull + .35 * effort;
+    const double windup = trip.fishing == Casting ? std::sin(Pi * Clamp(t / .6, 0., 1.)) : 0.;
+    const double lean = .14 * tug - .19 * effort - .08 * windup;
+    const double bob = .024 * std::sin(v.clock * 3.) - .077 * tug;
+    limbs[0] = Pivot({0, 0, .49}, -.13 * pull, -lean, -.075 * tug);
+    limbs[0].p.z += bob;
+    limbs[1] = Pivot({0, 0, 1.057}, -.28 * pull, -.27 * tug - .11 + .32 * effort, .10 * pull);
+    limbs[1].p = limbs[1].p + limbs[0].global({0, 0, 1.057}) - Vec{0, 0, 1.057};
+    for (int i = 0; i < 2; ++i)
+    {
+        const double side = i ? -1. : 1.;
+        limbs[4 + i] = Pivot({0, .135 * side, .085}, .20 * side);
+        limbs[4 + i].p =
+            limbs[4 + i].p + Vec{side * (.082 + .068 * effort), side * .075, .067 * effort * (1. - side)};
+    }
+    Pose &rod = limbs[RodNode];
+    rod = {{.32 + .5 * lean, -.19, .77 + bob + .13 * pull},
+           -.16 - .54 * pull - .13 * std::sin(3. * t) * tug,
+           lift + .21 * windup + .03 * std::cos(3.7 * v.clock)};
+    Grip(limbs[9], limbs[3], limbs[0], -1., rod.global({-.05, -.041, -.02}));
+    Grip(limbs[8], limbs[2], limbs[0], 1., rod.global({.15, .13, -.045}));
+    Vec tip = body.global(rod.global({2.38, 0, -.15}));
+    Vec floatAt = body.global({5.51, .21 * std::sin(v.clock * 1.7), 0});
+    // Convert the moving sea height back into the boat frame at the bobber.
+    const Pose &boat = v.ship.pose;
+    for (int j = 0; j < 2; ++j)
+    {
+        Vec p = boat.global(floatAt);
+        floatAt.z += (v.surface(p) - p.z + .078 - .16 * tug) / Clamp(boat.vector({0, 0, 1}).z, .6, 1.);
+    }
+    Vec hook = tip + Vec{0., 0., -.51};
+    hook = hook + (floatAt - hook) * cast;
+    hook.z += .78 * std::sin(Pi * cast);
+    Vec fish = body.global({1.03, -1.16, 1.41 + .046 * std::sin(6. * t)});
+    hook = hook + (fish - hook) * pull;
+    hook.z += 1.16 * effort;
+    Pose leader = Bone({}, {0, 0, 1}, tip, hook);
+    leader.scale.z = (hook - tip).length();
+    gear[LeaderNode] = leader;
+    if (pull < .16)
+        gear[BobberNode] = {hook, 0, .43 * tug, .08 * std::sin(v.clock * 5.)};
+    else
+        gear[FishNode] = {hook, .31 + .19 * std::sin(9. * t), 1.16 + .21 * std::sin(12. * t),
+                          .21 * std::cos(10. * t)};
 }
 void DeckRig::evaluate(const Voyage &v)
 {
@@ -359,6 +429,7 @@ void DeckRig::evaluate(const Voyage &v)
     RollTrucks(raider + 2, raider[1], 1);
     rigging(v);
     hold(v);
+    angler(v);
 }
 View DeckView(const Voyage &v, int mode, double azimuth, double elevation, double zoom)
 {
@@ -368,6 +439,18 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     double fov = 48.;
     bool close = mode == 0 && !v.ship.lost();
     double minAspect = close ? .74 : mode == 8 ? .90 : mode == 6 ? .91 : mode < 3 || mode >= 7 ? 1.05 : 1.45;
+    if (close && v.trip.survey > 0.)
+    {
+        const Vec focus = GateSite + Vec{0, 0, 6.42};
+        const Vec toGate = (GateSite - b.p.flat()).unit();
+        // Sight from the outer rail, clear of the rotating foresail.
+        const double distance = v.gateDistance();
+        const double rail = 5.1 + 4.8 * std::abs(toGate.dot(Forward(b.yaw)));
+        const Vec eye = b.p.flat() + toGate * Clamp(distance - 5.5, 0., rail) - toGate.left() * 1.65 +
+                        Vec{0., 0., 6.24 + b.p.z * .24};
+        const double span = (focus - eye).length();
+        return {eye, focus, 2. * std::atan(6.36 / span) / Rad, .94};
+    }
     if (close && c.manned == Hatch)
     {
         Vec look = {1.26, 0, c.foot.z + .76};
@@ -376,6 +459,11 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     }
     if (close && c.below)
     {
+        if (c.manned == Locker || (c.manned == Walk && c.destination == Walk && !c.moving &&
+                                   (v.notice == CoolerFitted || v.notice == Supplies) && c.foot.x < -6.7))
+        {
+            return {b.global({-6.02, -1.72, 1.23}), b.global({-7.45, 0, .43}), 68., .96};
+        }
         double yaw = azimuth;
         double boom = 3.28;
         if (c.manned == Patch)
@@ -434,7 +522,17 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
         Vec shoulder = eye - flat.left() * .76 - ray * (2.11 * zoom);
         return {shoulder, shoulder + ray * 12., 48., .87};
     }
-    if (close && c.tool == Cutlass)
+    if (close && c.manned == Angling)
+    {
+        double show = v.trip.fishing == Landed    ? 1.
+                      : v.trip.fishing == Hauling ? Ease(.24, 1.06, v.trip.fishTime)
+                                                  : 0.;
+        centre = c.foot + Vec{.37 * show, 2.72 - 2.15 * show, -.61 + 1.79 * show};
+        offset = Vec{-6.55, 1.32, 3.64} * (1. - show) + Vec{-.81, 3.58, .49} * show;
+        fov = 57. - 11. * show;
+        minAspect = 1.38;
+    }
+    else if (close && c.tool == Cutlass)
     {
         // Look over the sword arm; keep the camera heading aligned with the blade.
         centre = c.foot - Forward(std::atan2(2.83, 4.15) + azimuth).left() * .58 + Vec{0, 0, .96};
@@ -499,10 +597,16 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     }
     else if (close && c.manned == Sheets)
     {
-        centre = {0, 0, 10.1};
-        offset = {-25., -14., 8.8};
+        centre = {0, 0, 8.62};
+        offset = {-28.4, -16.4, 9.25};
         fov = 52.;
         minAspect = 1.14;
+    }
+    else if (close && c.foot.x > 5.35)
+    {
+        const double forecastle = Ease(5.35, 7.88, c.foot.x);
+        offset = offset * (1. - forecastle) + Vec{-.86, -3.43, .86} * forecastle;
+        fov += 9. * forecastle;
     }
     Vec aim = v.ship.lost() ? b.p.flat() + Vec{0, 0, 2} : b.global(centre);
     double yaw = b.yaw;

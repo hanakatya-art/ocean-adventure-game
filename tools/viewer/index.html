@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <link rel="icon" href="data:," />
-    <title>바람의 군도 · 보리의 첫 항해 0.7</title>
+    <title>바람의 군도 · 보리의 첫 항해 0.8</title>
     <style><!--style--></style>
   </head>
   <body>
@@ -158,6 +158,21 @@
         <div class="row bilgeGauge"><div class="track"><div id="rising"></div></div><b id="depth"></b></div>
         <button data-key="U"><kbd>U</kbd><span id="pumpName">물 빼기</span></button>
       </aside>
+      <aside id="journal" class="glass" aria-label="항해 일지" hidden>
+        <div class="row journal-top">
+          <span id="chapter"></span>
+          <span id="provisions"></span>
+        </div>
+        <strong id="objective">비늘에 새겨진 지도</strong>
+        <button id="nextStep" data-key="I">
+          <kbd id="nextKey">I</kbd><span id="task"></span>
+        </button>
+      </aside>
+      <div id="floatHint" class="glass" hidden></div>
+      <div id="survey" class="glass" hidden>
+        <strong>세 번 울리는 바다</strong>
+        <div class="track"><div id="listen"></div></div>
+      </div>
       <div id="markers"></div>
       <div id="goal" class="glass" hidden></div>
       <nav id="equipment" class="glass" aria-label="장비와 항해도"></nav>
@@ -207,11 +222,10 @@
         hidden
       >
         <div class="book glass">
-          <div class="eyebrow">OCEAN ADVENTURE &nbsp; / &nbsp; 0.7</div>
+          <div class="eyebrow">OCEAN ADVENTURE &nbsp; / &nbsp; 0.8</div>
           <h1>보리의 첫 항해</h1>
           <p>
-            아래에서 장치를 고르면 보리가 걸어갑니다. 직접 다가갔다면 장치 앞 60cm 안에서 이름을 확인하고
-            <kbd>E</kbd>로 잡거나 놓으세요.
+            <kbd>I</kbd> 낚시 · 입질이 오면 <kbd>Space</kbd>로 낚아채세요. 화면의 장치를 눌러 이동하거나 가까이서 <kbd>E</kbd>로 잡고 놓을 수 있습니다.
           </p>
           <div class="guide">
             <p>
@@ -279,7 +293,7 @@
         <div class="glass book">
           <div class="eyebrow">WINDWARD</div>
           <h1>배가 침몰했습니다</h1>
-          <p>보리는 구조되었습니다. 새 배와 함께 첫 정박지에서 다시 시작할 수 있습니다.</p>
+          <p>보리는 구조되었습니다. 일지와 보냉고는 남고 식량 두 끼를 싣고 다시 출발합니다.</p>
           <button id="retry" data-key="restart" class="primary">다시 출항 &nbsp; R</button>
         </div>
       </section>

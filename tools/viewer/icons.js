@@ -1,4 +1,5 @@
 const shapes = {
+  fish: '<path d="M2 12q7-10 16-1l4-4v10l-4-4Q9 22 2 12ZM9 8l2-3 4 3M9 16l2 3 3-3M9 8q-3 4 0 8"/><circle cx="6" cy="11.4" r=".68"/>',
   ladder:
     '<path d="M9 2H6v20M21 2h-3v20M6 6h12M6 10h12M6 14h12M6 18h12M2 6v15h20v-6"/>',
   pump: '<path d="M4 22h15M6 22V9h8v13M10 9V5M3 7l17-5M14 12h6v4M20 18q-3 4 0 4t0-4Z"/>',

@@ -78,7 +78,7 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
         if (!Part) return false;
         Part->SetVisibility(false);
     }
-    for (auto Name : {TEXT("Equipment"), TEXT("Refit")})
+    for (auto Name : {TEXT("Equipment"), TEXT("Refit"), TEXT("Angler")})
     {
         FSeaModel Equipment;
         if (!Equipment.Load(Owner, Bori.Root, Name, Library)) return false;
@@ -115,7 +115,12 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
         Light->SetLightColor(FLinearColor(1.f, .51f, .19f));
         Light->SetIntensity(650.f);
     }
-    if (auto *Case = Hold.Nodes.FindRef(TEXT("Icebox"))) Case->SetVisibility(false);
+    if (!Gate.Load(Owner, Root, TEXT("TideGate"), Library)) return false;
+    Beacon = Component<UPointLightComponent>(Owner, Gate.Root);
+    Beacon->SetRelativeLocation(Point({1.8, 0, 6.5}));
+    Beacon->SetCastShadows(false);
+    Beacon->SetAttenuationRadius(760.f);
+    Beacon->SetLightColor(FLinearColor(.2f, 1.f, .84f));
     Archipelago = Component<USceneComponent>(Owner, Root);
     const FString Keys[] = {TEXT("BellRock"), TEXT("Crescent"), TEXT("Needles"), TEXT("Reefs")};
     for (int I = 0; I < 4; I++)
@@ -320,6 +325,15 @@ void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &W
     Ship.Place(Game.ship.pose);
     Bori.Place(Rig.body);
     Corsair.Place(Game.pirate.pose);
+    const Pose Site = Game.gate();
+    Gate.Root->SetHiddenInGame(Site.scale.x == 0, true);
+    if (Site.scale.x > 0.)
+    {
+        Gate.Place(Site);
+        Gate.Move("TideBell", Game.bell());
+        Beacon->SetIntensity(float(3400. * Game.signal()));
+    }
+    if (auto *Case = Hold.Nodes.FindRef(TEXT("Icebox"))) Case->SetVisibility(Game.trip.chapter == Fitted);
     Archipelago->SetRelativeTransform(Transform(IslandsAt(Game.ship.pose.p)));
     const bool Inside = Mode == 0 && Game.inside();
     Bori.Root->SetHiddenInGame(Camera.firstPerson || (Game.crew.scoped && Mode == 0) || Game.ship.sink > .91,

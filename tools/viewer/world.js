@@ -68,6 +68,7 @@ export function world(canvas, assets, s0) {
   for (const part of [
     ...assets.models.Equipment.children,
     ...assets.models.Refit.children,
+    ...assets.models.Angler.children,
   ])
     (limbs.has(part.name) ? hero : boat).add(part);
   boat.add(hero, assets.models.Hold);
@@ -78,7 +79,17 @@ export function world(canvas, assets, s0) {
     island.position.set(x, 0, -y);
     group.add(island);
   }
-  scene.add(group, boat, enemy);
+  const gate = assets.models.TideGate;
+  const bell = gate.getObjectByName("TideBell");
+  const inlay = gate.getObjectByName("Inlay");
+  const glass = inlay.material.clone();
+  glass.name = "Seal";
+  glass.emissive.set(0x28e9d6);
+  inlay.material = glass;
+  const pulse = new T.PointLight(0x76fff2, 0, 10);
+  pulse.position.set(1.8, 6.5, 0);
+  gate.add(pulse);
+  scene.add(group, boat, enemy, gate);
   const dress = rigging(boat),
     pirate = rigging(enemy),
     shadow = footShadow(boat);
@@ -106,6 +117,10 @@ export function world(canvas, assets, s0) {
     applyPose(enemy, s.enemy);
     applyPose(hero, s.body);
     applyPose(group, s.group);
+    applyPose(gate, s.gate);
+    applyPose(bell, s.bell);
+    glass.emissiveIntensity = 0.44 + s.signal * 3.1;
+    pulse.intensity = 1 + s.signal * 41;
     hero.visible =
       !((s.scoped || s.firstPerson) && opt.mode === 0) && s.sink < 0.9;
     enemy.visible =

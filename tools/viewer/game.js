@@ -45,7 +45,8 @@ export async function voyage(bytes, hazards) {
     j = 0;
     const s = {};
     for (const name of labels) s[name] = data[j++];
-    for (const key of ["ship", "enemy", "body", "group"]) s[key] = take(9);
+    for (const key of ["ship", "enemy", "body", "group", "gate", "bell"])
+      s[key] = take(9);
     s.origin = take(3);
     s.current = take(3);
     s.leaks = take(10);
@@ -75,5 +76,12 @@ export async function voyage(bytes, hazards) {
     );
     return read(camera);
   }
-  return { atlas, names, step, read, reset: lib.start };
+  return {
+    atlas,
+    names,
+    step,
+    read,
+    reset: lib.start,
+    restoreLog: lib.restoreLog,
+  };
 }

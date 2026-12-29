@@ -26,7 +26,8 @@ struct FSeaStage
   private:
     TArray<uint8> Chart;
     FSurfaceLibrary Library;
-    FSeaModel Ship, Corsair, Bori, Hold, Islands[4];
+    FSeaModel Ship, Corsair, Bori, Hold, Gate, Islands[4];
+    UPointLightComponent *Beacon = nullptr;
     UPointLightComponent *Lanterns[4]{};
     USceneComponent *Archipelago = nullptr;
     FirstSea::DeckRig Rig;

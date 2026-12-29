@@ -205,6 +205,39 @@ export function chart(host, { game, hazards }, opt, close) {
       g.fillStyle = "#ffcf7d";
       g.fillRect(tx - 2, ty - 2, 4, 4);
     }
+    if (s.chapter > 0) {
+      const gx = px(s.gate[0]),
+        gy = py(s.gate[1]);
+      g.save();
+      g.translate(gx, gy);
+      g.strokeStyle = "#58edda";
+      if (zoom === 0) {
+        g.setLineDash([3, 5]);
+        g.beginPath();
+        g.arc(0, 0, (s.gateRange * w) / spans[zoom], 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+      }
+      g.beginPath();
+      g.moveTo(0, -8);
+      g.lineTo(7, 0);
+      g.lineTo(0, 8);
+      g.lineTo(-7, 0);
+      g.closePath();
+      g.fillStyle = "#164750";
+      g.fill();
+      g.lineWidth = 1.9;
+      g.stroke();
+      if (zoom < 2) {
+        g.font = "bold 13px sans-serif";
+        g.textAlign = "left";
+        g.fillStyle = "#aaffea";
+        g.shadowColor = "#001b26";
+        g.shadowBlur = 4;
+        g.fillText("물비늘 석문", 12, -10);
+      }
+      g.restore();
+    }
     if (zoom < 2 && s.enemyHp > 0) {
       g.save();
       g.translate(px(s.enemy[0]), py(s.enemy[1]));
@@ -259,7 +292,12 @@ export function chart(host, { game, hazards }, opt, close) {
     keys.forEach((b, k) => b.classList.toggle("selected", k === zoom));
     text.textContent = dest
       ? degrees(dest.angle) + "　·　" + range(dest.distance) + "　남음"
-      : "해도를 눌러 목적지 지정";
+      : s.chapter === 1
+        ? "물비늘 석문　" +
+          degrees(route(s, s.gate).angle) +
+          " · " +
+          range(s.gateDistance)
+        : "해도를 눌러 목적지 지정";
     unmark.hidden = !dest;
   }
   return { draw, show };

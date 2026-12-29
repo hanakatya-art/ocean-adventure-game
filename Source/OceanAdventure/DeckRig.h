@@ -2,9 +2,10 @@
 #include "Voyage.h"
 namespace FirstSea
 {
-inline constexpr const char *Limbs[] = {
-    "Coat",    "Head",    "ArmL",      "ArmR",     "LegL",         "LegR",   "Tail",  "Scarf", "SleeveL",
-    "SleeveR", "Cutlass", "Flintlock", "Spyglass", "RepairHammer", "Timber", "Stage", "LineL", "LineR"};
+inline constexpr const char *Limbs[] = {"Coat",    "Head",      "ArmL",     "ArmR",         "LegL",
+                                        "LegR",    "Tail",      "Scarf",    "SleeveL",      "SleeveR",
+                                        "Cutlass", "Flintlock", "Spyglass", "RepairHammer", "Timber",
+                                        "Stage",   "LineL",     "LineR",    "FishingRod"};
 inline constexpr const char *Machinery[] = {
     "Wheel",     "Drum",      "Windlass",   "Anchor",    "Hawser",    "Gun0",      "Gun1",     "Gun2",
     "Gun3",      "Gun4",      "Gun5",       "Sail0",     "Sail1",     "Sail2",     "Sail3",    "Sail4",
@@ -18,7 +19,8 @@ inline constexpr const char *Machinery[] = {
     "Brace10",   "Brace11",   "Brace12",    "Brace13",   "Brace14",   "Brace15",   "Brace16",  "Brace17",
     "Grating",   "PumpGrip",  "BilgeWater", "Breach0",   "Breach1",   "Breach2",   "Breach3",  "Breach4",
     "Breach5",   "Breach6",   "Breach7",    "Breach8",   "Breach9",   "Plug0",     "Plug1",    "Plug2",
-    "Plug3",     "Plug4",     "Plug5",      "Plug6",     "Plug7",     "Plug8",     "Plug9"};
+    "Plug3",     "Plug4",     "Plug5",      "Plug6",     "Plug7",     "Plug8",     "Plug9",    "Leader",
+    "Bobber",    "Silverfish"};
 inline constexpr const char *RaiderParts[] = {"Gun1",    "Carriage1", "Truck1A",
                                               "Truck1B", "Truck1C",   "Truck1D"};
 constexpr int LimbCount = sizeof(Limbs) / sizeof(Limbs[0]),
@@ -30,7 +32,9 @@ constexpr int SwordNode = 10, PistolNode = 11, GlassNode = 12, MalletNode = 13, 
 constexpr int YardStart = MendStart + ZoneCount, BraceStart = YardStart + 5, GratingNode = BraceStart + 18;
 constexpr int HandleNode = GratingNode + 1, FloodNode = HandleNode + 1, LeakStart = FloodNode + 1,
               PlugStart = LeakStart + ZoneCount;
-static_assert(PlugStart + ZoneCount == GearCount && StageNode + 3 == LimbCount);
+constexpr int RodNode = StageNode + 3, LeaderNode = PlugStart + ZoneCount, BobberNode = LeaderNode + 1,
+              FishNode = LeaderNode + 2;
+static_assert(FishNode + 1 == GearCount && RodNode + 1 == LimbCount);
 struct DeckRig
 {
     Pose body{};
@@ -40,6 +44,7 @@ struct DeckRig
     void evaluate(const Voyage &v);
 
   private:
+    void angler(const Voyage &v);
     void hold(const Voyage &v);
     void rigging(const Voyage &v);
     void gunner(const Voyage &v, int gun, double reach);

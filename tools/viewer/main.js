@@ -32,7 +32,17 @@ const alias = {
   ShiftLeft: "Shift",
   ShiftRight: "Shift",
 };
-const shortcuts = { 5: 0, 6: 1, 7: 2, 8: 4, 9: 7, O: 10, U: 11 };
+const shortcuts = {
+  5: 0,
+  6: 1,
+  7: 2,
+  8: 4,
+  9: 7,
+  O: 10,
+  U: 11,
+  I: 12,
+  locker: 13,
+};
 const named = (code) => alias[code] || code.replace(/^(Key|Digit)/, "");
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const canvas = document.querySelector("#view");
@@ -50,6 +60,18 @@ async function start() {
           : "출항 준비 중…";
   });
   const { game } = assets;
+  // Browsers may disable storage for local HTML files or private windows.
+  // A saved log contains only the story milestone, never position or input.
+  const logKey = "ocean-adventure/windward/0.8";
+  function storeLog(chapter) {
+    try {
+      localStorage.setItem(logKey, String(chapter));
+    } catch {}
+  }
+  try {
+    const saved = Number(localStorage.getItem(logKey));
+    if (Number.isInteger(saved)) game.restoreLog(saved);
+  } catch {}
   const touch =
     navigator.maxTouchPoints > 0 && matchMedia("(pointer:coarse)").matches;
   const opt = {
@@ -103,10 +125,18 @@ async function start() {
     dirty = true;
   }
   function command(k) {
+    if (k === "Enter" && !opt.paused && !opt.map && !s.lost) {
+      if (s.chapter === 2) k = "locker";
+      else if (!ui.els.journal.hidden && !ui.els.ui.hidden)
+        k = ui.els.nextStep.dataset.key || "";
+    }
     if (k === "Slash") k = "P";
     if (k === "Escape") k = opt.menu ? "close" : opt.map ? "M" : "P";
     if (k === "restart") {
+      const log = s.lost ? s.chapter : 0;
       game.reset();
+      game.restoreLog(log);
+      storeLog(log);
       clear();
       camera(0);
       opt.paused = opt.run = opt.hidden = opt.map = false;
@@ -250,7 +280,8 @@ async function start() {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.button && drag.d < 6) {
       if (s.tool) command("J");
-      else if (s.station >= 3 && s.station < 9) command("Space");
+      else if ((s.station >= 3 && s.station < 9) || s.station === 12)
+        command("Space");
       else if (s.station < 0 && s.goal < 0 && s.nearby >= 0) command("E");
       else if (opt.hidden && opt.touch) command("H");
     }
@@ -288,6 +319,7 @@ async function start() {
           opt.climate,
           opt,
         );
+        if (prev.chapter !== s.chapter) storeLog(s.chapter);
         if (prev.time > s.time) {
           camera(0);
           opt.run = opt.hidden = false;

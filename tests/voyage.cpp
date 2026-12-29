@@ -291,6 +291,59 @@ void yardTest()
     }
     std::puts("Manual bracing, reefing and both tacks under apparent wind OK");
 }
+void firstVoyage()
+{
+    auto v = fresh();
+    v.trip.food = 1;
+    v.trip.meal = .1;
+    wait(v, 24, Up | Run);
+    assert(v.trip.food == 0 && v.crew.sprint == 0);
+    use(v, Angling);
+    wait(v, 65);
+    assert(v.trip.fishing == Waiting);
+    v.advance(FixedDt, 0, Act);
+    assert(v.notice == TooSoon);
+    for (int k = 0; k < 420 && v.trip.fishing != Biting; ++k)
+        wait(v, 1);
+    assert(v.trip.fishing == Biting);
+    wait(v, 161);
+    assert(!v.trip.food && v.trip.fishing == Waiting);
+    for (int k = 0; k < 270 && v.trip.fishing != Biting; ++k)
+        wait(v, 1);
+    v.advance(FixedDt, 0, Act);
+    wait(v, 70);
+    assert(v.trip.chapter == ChartGate && v.trip.food == 1 && v.trip.landed == 1);
+    DeckRig rig;
+    rig.evaluate(v);
+    assert(rig.limbs[RodNode].scale.x && rig.gear[FishNode].scale.x);
+    // Use the actual path to the capstan. No teleport or direct velocity edits.
+    use(v, Sheets);
+    v.advance(FixedDt, 0, Act);
+    for (int i = 0; i < 1200 && v.gateDistance() > SurveyRange; ++i)
+        wait(v, 1);
+    assert(v.gateDistance() <= SurveyRange && v.ship.health == 100);
+    use(v, Capstan);
+    wait(v, 135);
+    assert(v.atGate() && v.ship.health == 100);
+    v.advance(FixedDt, 0, EquipGlass);
+    wait(v, 67);
+    assert(v.trip.survey > 0.);
+    v.advance(FixedDt, 0, Release);
+    assert(v.trip.chapter == ChartGate && v.trip.survey == 0.);
+    v.advance(FixedDt, 0, EquipGlass);
+    int rings = v.trip.bells;
+    wait(v, 310);
+    assert(v.trip.chapter == ReadSeal && v.trip.bells - rings == 3 && !v.crew.scoped);
+    use(v, Locker);
+    wait(v, 108);
+    assert(v.crew.below && v.trip.chapter == Fitted && v.trip.capacity() == 6);
+    v.ship.flooding = 1.;
+    v.advance(.05, 0, Restart);
+    assert(v.trip.chapter == Fitted && v.trip.capacity() == 6 && v.trip.food == 2);
+    v.reset();
+    assert(v.trip.chapter == FindShoal && v.trip.capacity() == 3);
+    std::puts("First voyage: hunger, fishing, chart, anchor, three bells, cooler and restart OK");
+}
 void gunnery()
 {
     for (int i = 0; i < 6; i++)
@@ -341,5 +394,6 @@ int main(int argc, char **)
     sailing();
     yardTest();
     holdTest();
+    firstVoyage();
     gunnery();
 }
