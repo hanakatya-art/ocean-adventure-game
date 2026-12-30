@@ -324,6 +324,29 @@ void clothTest()
     Vec pole{-1.08, 0., 23.3}, tail = pole + Vec{2.2, -1.2, 0.};
     Vec apparent = Forward(v.windAngle()) * v.wind.wind - v.ship.velocity;
     assert((SailCloth(v, Pennants).point(tail) - pole).flat().unit().dot(apparent.unit()) > .99);
+    // At each stage of reefing, a sheet must start on its own moving clew.
+    DeckRig rig;
+    constexpr Vec eyelets[] = {{-5.05, -5.24, 5.15}, {3.81, 4.92, 5.53},  {-3.43, -3.38, 14.75},
+                               {2.13, 3.17, 15.12},  {2.92, -3.62, 4.67}, {9.06, 3.39, 5.05},
+                               {3.89, -2.50, 12.02}, {8.01, 2.36, 12.39}};
+    for (int tick = 0; tick <= 100; tick++)
+    {
+        v.canvas = tick * .01;
+        v.trim.main = (.5 - v.canvas) * 1.9;
+        v.trim.fore = -v.trim.main;
+        rig.evaluate(v);
+        for (int j = 0; j < 8; j++)
+        {
+            int k = j / 2;
+            const Pose &line = rig.gear[BraceStart + 8 + j];
+            const Pose &cloth = rig.gear[11 + k];
+            Vec p = SailCloth(v, k).point(eyelets[j]);
+            p.z *= cloth.scale.z;
+            assert(line.p.z <= YardTop[k] + .03);
+            assert((line.p - cloth.global(p)).length() < 1.e-6);
+            if (tick == 0) assert(line.p.z > YardTop[k] - .56);
+        }
+    }
     std::puts("Sails fill, shiver and gather at the spars. Pennants follow apparent wind OK");
 }
 void firstVoyage()

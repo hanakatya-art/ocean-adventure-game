@@ -259,9 +259,8 @@ void DeckRig::rigging(const Voyage &v)
         const double mast = j < 2 ? -1.08 : 5.56;
         const Vec pivot{mast, 0, YardTop[j]};
         const double turn = v.yardAngle(j) + .72;
-        const double height = .057 + .943 * v.sailHeight(j);
-        const Pose &yard = gear[YardStart + j] = Pivot(pivot, turn);
-        const Pose &cloth = gear[11 + j] = Pivot(pivot, turn, 0, 0, {1, 1, height});
+        const Pose &yard = gear[YardStart + j] = gear[11 + j] = Pivot(pivot, turn);
+        const SailCloth cloth(v, j);
         for (int end = 0; end < 2; ++end)
         {
             const int n = 2 * j + end;
@@ -269,13 +268,12 @@ void DeckRig::rigging(const Voyage &v)
             Vec tip = pivot + Vec{.29, 0, .09} + original * (side * YardSpan[j]);
             Vec pin = j < 2 ? Vec{-5.66, side * 2.82, 4.36} : Vec{-.98, side * 3.26, 2.51};
             run(n, yard.global(tip), pin);
-            Vec corner = SailCloth(v, j).point(clews[j][end]);
-            corner.z = YardTop[j] + height * (corner.z - YardTop[j]);
+            const Vec corner = cloth.point(clews[j][end]);
             Vec sheet = j < 2 ? Vec{-.41, side * 3.28, 2.51} : Vec{3.75, side * 3.13, 2.51};
             if (j % 2)
                 sheet = gear[YardStart + j - 1].global(Vec{mast + .29, 0, YardTop[j - 1] + .09} +
                                                        original * (side * YardSpan[j - 1] * .66));
-            run(8 + n, cloth.global(corner), sheet);
+            run(8 + n, yard.global(corner), sheet);
         }
     }
     const SailCloth lateen(v, Mizzen);

@@ -677,7 +677,7 @@ void Voyage::walk(int held, Vec viewForward)
     crew.moving = ShiftToward(crew.moving, Clamp(stride / (H * 3.25), 0., 1.), H * 9.);
     if (!crew.airborne) crew.gait += stride * (4.55 - 1.36 * crew.sprint);
     anchor = ShiftToward(anchor, anchorGoal, H * .84);
-    canvas = ShiftToward(canvas, canvasGoal, H * .76);
+    canvas = ShiftToward(canvas, canvasGoal, H * (canvasGoal < canvas ? .42 : .65));
 }
 void Voyage::mend()
 {

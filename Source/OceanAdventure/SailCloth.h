@@ -57,8 +57,11 @@ class SailCloth
             const Vec spar = foot - head;
             const double along = Clamp((p - head).dot(spar) / spar.dot(spar), 0., 1.);
             const Vec hinge = head + spar * along;
-            Vec q = hinge + (p - hinge) * (.055 + .945 * spread);
-            const double loose = Ease(.05, 2., (p - hinge).length()) * spread;
+            const double d = (p - hinge).length(), gathered = Ease(.02, 1.5, d);
+            const double open = Ease(0., 1., spread);
+            Vec q = hinge + (p - hinge) * (.043 + .957 * open);
+            q.y += gathered * (1. - open) * (.09 * std::sin(3.1 * d) + .045 * std::cos(along * 41.));
+            const double loose = gathered * spread;
             q.y += loose * (.28 * Clamp(press / 4., -1., 1.) + flutter * std::sin(4. * p.x - phase));
             return q;
         }
@@ -76,7 +79,26 @@ class SailCloth
         const double loose = Ease(.01, .24, height) * (1. - Ease(.73, 1., height)) *
                              (.18 + .82 * Ease(.20, .75, std::abs(span)));
         const double back = Ease(-.3, -3., press) * spread * Ease(.09, .55, std::abs(span));
-        return p + axis * (-bow * (fold + .45 * back) + flutter * loose * ripple);
+        const Vec drawing = p + axis * (-bow * (fold + .45 * back) + flutter * loose * ripple);
+        if (spread >= 1. || below <= 0.) return drawing;
+
+        // The two corners lift a little before the bunt. Each vertical strip
+        // gathers into alternating pleats held by the robands below the yard.
+        // This is the only place where the sail contracts. Sheet ends sample
+        // this same field in DeckRig, without applying another pivot offset.
+        const double edge = Ease(.20, 1., std::abs(span));
+        const double open = Ease(0., 1., spread) * (1. - .36 * edge * (1. - spread));
+        const double weight = Ease(0., .20, height);
+        const double slack = .5 - .5 * std::cos(14. * Pi * span);
+        const double pleat = height * 6. * Pi + .31 * std::sin(10. * span);
+        const double gather = weight * (1. - open);
+        Vec q = drawing;
+        q.z = pivot.z - open * below - (1. - open) * height * (.245 + .128 * slack + .078 * (1. - edge));
+        const double front = .22 + .13 * std::sin(pleat) + .036 * slack;
+        q = q + axis * (gather * (front - (drawing - pivot).dot(axis)));
+        // The upper courses flare at the foot. Bring that extra width inboard.
+        q = q - axis.left() * (span * YardSpan[yard] * gather * height * (yard % 2 ? .235 : .06));
+        return q;
     }
 };
 } // namespace FirstSea
