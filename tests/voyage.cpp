@@ -74,6 +74,69 @@ void crewTest()
 }
 // Keep the deck controls independent of the ship heading, camera pitch and
 // distance from the world origin when the older artwork is brought back.
+void rescueTest()
+{
+    for (int sign : {-1, 1})
+    {
+        auto v = fresh();
+        v.anchor = v.anchorGoal = 1.;
+        DeckRig rig;
+        Vec away{0, double(sign)};
+        wait(v, 20, Up | Run, away);
+        if (sign > 0) v.advance(FixedDt, Up | Run, Act, Walk, away);
+        wait(v, 34, Up | Run, away);
+        assert(v.line.state == OverRail);
+        wait(v, 99);
+        assert(v.line.state == Swimming && v.crew.manned == Walk && v.nearest() == Walk);
+        assert(v.waterEvents > 0 && !v.crew.airborne && v.canvasGoal == 0.);
+        v.advance(.2, 0, EquipPistol | Strike, Wheel);
+        assert(v.crew.tool == EmptyHands && v.crew.destination == Walk);
+        wait(v, 145, Up | Run, away);
+        assert(v.line.paid == 0 && !v.line.ready && v.line.range > 6.45);
+        v.advance(.1, 0, Use);
+        assert(v.line.state == Swimming && v.line.request == 0.);
+        bool lowered = false, ready = false;
+        for (int j = 0; j < 560 && v.line.state == Swimming; ++j)
+        {
+            auto &r = v.line;
+            Vec target = v.ship.pose.global(r.cleat + r.outward * .32);
+            const Vec dir = (target - r.position).flat().unit();
+            wait(v, 1, Up, dir);
+            if (r.paid > .1 && r.paid < .9) lowered = true;
+            if (r.paid > .1)
+            {
+                rig.evaluate(v);
+                const auto &loop = rig.gear[LoopNode];
+                assert((loop.p - v.ropeAt(1.)).length() < .001);
+                for (int i = 0; i < Ropes; ++i)
+                {
+                    const auto &rope = rig.gear[RopeStart + i];
+                    const Vec tip = rope.global({0, 0, rope.scale.z});
+                    assert((tip - v.ropeAt((i + 1.) / Ropes)).length() < .001);
+                }
+            }
+            if (r.ready)
+            {
+                ready = true;
+                assert(r.paid > .98 && r.range < 2.53);
+                if (sign > 0) v.advance(FixedDt, 0, Use);
+            }
+        }
+        assert(lowered && ready && v.line.state == Climbing);
+        Vec landing = v.line.landing;
+        wait(v, 72);
+        assert(v.line.pull > .4 && v.line.pull < .5);
+        rig.evaluate(v);
+        assert((rig.body.p - v.crew.foot).length() < .1);
+        wait(v, 114);
+        assert(!v.outside() && !v.crew.airborne && (v.crew.foot - landing).length() < .02);
+        wait(v, 48);
+        rig.evaluate(v);
+        assert(v.line.paid == 0 && rig.gear[LoopNode].scale.z == 0);
+        use(v, Wheel);
+    }
+    std::puts("Free deck edges, jump, swim, rope geometry, manual/automatic reboarding and helm OK");
+}
 void controls()
 {
     for (double yaw : {0., 1.2})
@@ -456,6 +519,7 @@ int main(int argc, char **)
     assert(loaded || argc > 1);
     crewTest();
     controls();
+    rescueTest();
     repairs();
     sailing();
     yardTest();

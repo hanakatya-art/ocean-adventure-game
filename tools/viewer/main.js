@@ -164,6 +164,13 @@ async function start() {
       opt.menu = k === opt.menu ? "" : k;
     else {
       if (!["1", "2", "3", "4", "N", "T"].includes(k)) opt.menu = "";
+      if (
+        s.passage &&
+        (k in shortcuts ||
+          /^station[0-8]$/.test(k) ||
+          ["Z", "X", "G", "F", "locker"].includes(k))
+      )
+        return;
       if (k in shortcuts || /^station[0-8]$/.test(k)) {
         camera(0);
         goal = shortcuts[k] ?? Number(k.slice(-1));
@@ -279,7 +286,8 @@ async function start() {
   canvas.onpointerup = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.button && drag.d < 6) {
-      if (s.tool) command("J");
+      if (s.passage && s.ropeReady) command("E");
+      else if (s.tool) command("J");
       else if ((s.station >= 3 && s.station < 9) || s.station === 12)
         command("Space");
       else if (s.station < 0 && s.goal < 0 && s.nearby >= 0) command("E");
@@ -332,7 +340,7 @@ async function start() {
         fx.update(s, opt.audio);
       }
       if (dirty) {
-        scene.update(s, opt);
+        scene.update(s, opt, dt);
         ui.update(s);
         if (loading.isConnected) loading.remove();
         dirty = false;

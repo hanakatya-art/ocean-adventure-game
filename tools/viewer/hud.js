@@ -63,6 +63,11 @@ const notices = [
   "보냉고 설치 완료 · 이제 여섯 끼를 보관할 수 있어요",
   "선창의 식량을 확인했습니다",
   "한 끼를 먹었습니다",
+  "배 앞으로 헤엄치면 구조줄이 내려옵니다",
+  "줄을 잡을 수 있어요",
+  "갑판으로 돌아왔습니다",
+  "구조줄 가까이 헤엄쳐 가세요",
+  "육지에 도착했습니다",
 ];
 const viewNames = [
   "갑판",
@@ -201,7 +206,7 @@ function nextTask(s) {
   ];
 }
 function journal(els, scene, s, opt) {
-  const playing = !opt.menu && !s.lost && opt.mode === 0;
+  const playing = !opt.menu && !s.lost && !s.passage && opt.mode === 0;
   const angling = s.station === 12 && s.fishing < 5;
   const atYards = s.station === 1 || s.station === 0;
   const show =
@@ -275,6 +280,25 @@ function context(s, opt) {
     "</button>";
   const cancel = action("E", "놓기");
   if (s.lost) return ["윈드워드호 침몰 중", action("R", "구조 요청")];
+  if (s.passage === 1) return ["바다로 뛰어드는 중", ""];
+  if (s.passage === 3)
+    return ["줄을 타고 올라가는 중 · " + percent(s.boarding), ""];
+  if (s.passage) {
+    const bearing = s.paid ? s.ropeBearing : s.shipBearing;
+    const look = Math.atan2(s.focus[1] - s.eye[1], s.focus[0] - s.eye[0]);
+    const arrow = "↑↗→↘↓↙←↖"[
+      (Math.round(((look - bearing) * 4) / Math.PI) + 8) % 8
+    ];
+    const range = s.paid ? s.ropeDistance : s.shipRange;
+    const target =
+      arrow + (s.paid ? " 구조줄 " : " 윈드워드호 ") + range.toFixed(1) + " m";
+    if (s.ropeReady) return [target, action("E", "줄 잡기")];
+    if (s.paid > 0 && s.paid < 0.99)
+      return [target + " · " + percent(s.paid), ""];
+    if (s.passage === 4)
+      return ["섬 탐험 · " + target, opt.touch ? action("Space", "점프") : ""];
+    return ["수영 · " + target, ""];
+  }
   if (s.goal >= 0)
     return [places[s.goal] + " 쪽으로 이동 중", action("E", "멈추기")];
   if (s.station === 0) {
@@ -425,6 +449,7 @@ function stationMarkers(els, scene) {
     if (
       opt.mode !== 0 ||
       s.below ||
+      s.passage ||
       s.nearby >= 9 ||
       s.station !== -1 ||
       s.goal >= 0 ||
@@ -509,6 +534,7 @@ export function hud(opt, scene) {
   function update(s) {
     const hidden = opt.hidden && !opt.paused && !s.lost;
     els.ui.hidden = hidden;
+    els.deck.hidden = els.equipment.hidden = els.walkHint.hidden = !!s.passage;
     els.show.hidden = !hidden || opt.map;
     els.atlas.hidden = !opt.map;
     els.help.hidden = !opt.paused;
@@ -624,7 +650,16 @@ export function hud(opt, scene) {
     select(els.equipment, on === 10 ? 3 : on === 12 ? 4 : s.tool - 1);
     journal(els, scene, s, opt);
     pressed(run, opt.run);
-    put(run, opt.run ? "걷기" : "달리기");
+    put(
+      run,
+      s.passage === 2
+        ? opt.run
+          ? "천천히"
+          : "빠르게"
+        : opt.run
+          ? "걷기"
+          : "달리기",
+    );
     const [status, html] = context(s, opt);
     els.readout.hidden = !status;
     put(els.readout, status);

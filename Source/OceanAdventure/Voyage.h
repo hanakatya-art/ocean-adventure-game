@@ -142,7 +142,12 @@ enum Notice
     BellEcho,
     CoolerFitted,
     Supplies,
-    FoodEaten
+    FoodEaten,
+    SplashDown,
+    LineReady,
+    BackOnBoard,
+    SwimCloser,
+    ShoreReached
 };
 enum ParticleKind
 {
@@ -202,9 +207,27 @@ struct Sailor
     double facing = -2.64, gait = 0, moving = 0, work = 0, timer = 0, pushPhase = 0, effort = 0;
     double sprint = 0, vertical = 0, landing = 0, swing = 0, powder = 0, aimPitch = 0;
     bool airborne = false, bladeHit = false, scoped = false, below = false;
-    double climb = 0;
+    double climb = 0, airBlend = 0, turnLean = 0, stepLift = 0, jumpBuffer = 0, actionBlend = 0;
     Tool tool = EmptyHands;
     int manned = Walk, destination = Walk, patch = -1;
+};
+// Outside the ship movement is integrated in world metres. Only the rig and
+// the tie point of the line use ship coordinates, even when the ship rolls.
+enum Passage
+{
+    Aboard,
+    OverRail,
+    Swimming,
+    Climbing,
+    OnLand
+};
+struct Lifeline
+{
+    Passage state = Aboard;
+    Vec position, velocity, cleat, end, landing, catchAt, outward;
+    double elapsed = 0, paid = 0, range = 0, pull = 0, request = 0, approach = 0;
+    double stroke = 0, spray = 0, side = 0, heading = 0, headingAtExit = 0;
+    bool ready = false;
 };
 struct Bilge
 {
@@ -260,6 +283,7 @@ class Voyage
     const unsigned char *chart = nullptr;
     Actor ship, pirate;
     Sailor crew;
+    Lifeline line;
     Climate wind;
     SailTrim trim;
     Bilge bilge;
@@ -288,6 +312,8 @@ class Voyage
     int nearest() const;
     int wounds() const;
     bool inside() const;
+    bool outside() const { return line.state != Aboard; }
+    Vec ropeAt(double t) const;
     double floorAt(Vec p) const { return crew.below ? HoldDeck : Deck(p.x, p.y); }
     double hatchOpen() const;
     double footing() const;
@@ -319,6 +345,7 @@ class Voyage
     Vec route[140]{};
     void step(int held, Vec viewForward);
     bool canMove(Vec a, Vec b) const;
+    bool manualPath(Vec a, Vec b) const;
     bool plan(Vec destination);
     void expedition();
     void reel();
@@ -327,6 +354,12 @@ class Voyage
     void command(int destination);
     void input(int held, int pressed, int destination, Vec viewForward, Vec viewEye);
     void walk(int held, Vec viewForward);
+    void moveFreely(int held, Vec viewForward);
+    void jump(int held);
+    void leaveShip(Vec step);
+    void moveOutside(int held, Vec viewForward);
+    void payLine();
+    void board();
     void aimGun(double horizontal, double vertical);
     void mend();
     void wield(int pressed, Vec viewForward, Vec viewEye);

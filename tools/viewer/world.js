@@ -28,6 +28,7 @@ function footShadow(boat) {
   return (s) => {
     disc.visible =
       !s.lost &&
+      !s.passage &&
       s.station !== 9 &&
       s.station !== 10 &&
       !s.scoped &&
@@ -69,6 +70,7 @@ export function world(canvas, assets, s0) {
     ...assets.models.Equipment.children,
     ...assets.models.Refit.children,
     ...assets.models.Angler.children,
+    ...assets.models.Rescue.children,
   ])
     (limbs.has(part.name) ? hero : boat).add(part);
   boat.add(hero, assets.models.Hold);
@@ -109,7 +111,7 @@ export function world(canvas, assets, s0) {
   let previousView = "",
     last = 0;
   let previousQ = -1;
-  const update = (s, opt) => {
+  const update = (s, opt, renderDt) => {
     const w = canvas.clientWidth || innerWidth,
       h = canvas.clientHeight || innerHeight;
     for (let i = 0; i < parts.length; i++) applyPose(parts[i], s.parts[i]);
@@ -163,16 +165,21 @@ export function world(canvas, assets, s0) {
         .sub(target)
         .multiplyScalar(tangent / limit)
         .add(target);
-    const view = [opt.mode, s.station, s.lost, s.scoped, s.tool].join("/");
+    const view = [opt.mode, s.lost, s.firstPerson, s.scoped, s.inside].join(
+      "/",
+    );
     const dt = Math.max(0, Math.min(0.5, s.time - last));
     const snap =
       view !== previousView ||
       precise ||
-      dt === 0 ||
+      s.time < last ||
       (opt.mode >= 3 && opt.mode <= 6);
-    const weight = snap ? 1 : 1 - Math.exp(-dt * (close ? 17 : 10));
+    const weight = snap
+      ? 1
+      : 1 - Math.exp(-(renderDt ?? dt) * (close ? 17 : 10));
     camera.position.lerp(desiredEye, weight);
-    if (!precise) camera.position.y = Math.max(1.75, camera.position.y);
+    if (!precise && !s.passage)
+      camera.position.y = Math.max(1.75, camera.position.y);
     focus.lerp(target, weight);
     camera.lookAt(focus);
     camera.updateProjectionMatrix();

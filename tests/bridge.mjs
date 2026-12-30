@@ -21,6 +21,7 @@ const props = new Set([
   ...modelNodes("Equipment"),
   ...modelNodes("Refit"),
   ...modelNodes("Angler"),
+  ...modelNodes("Rescue"),
   ...modelNodes("Hold"),
 ]);
 for (const name of [
@@ -146,3 +147,22 @@ assert(s.cooler && s.capacity === 6 && s.food === 2);
 game.restoreLog(99);
 assert.equal(game.read(view).chapter, 3);
 console.log("Fishing, a real crossing, gate survey and persistent reward OK");
+
+game.reset();
+s = tick(0.4, 129, 1);
+s = tick(0.5, 129, 16);
+assert.equal(s.passage, 1);
+s = tick(0.5);
+s = tick(0.5);
+assert.equal(s.passage, 2);
+assert(s.shipRange > 3 && s.nearby === -1);
+for (let i = 0; i < 72 && !s.ropeReady; i++) s = tick(0.1, 2);
+assert(s.ropeReady && s.paid >= 0.99 && s.ropeDistance < 2.55);
+assert(s.parts[s.loopNode][6] > 0.99);
+s = tick(0.2, 0, 32);
+assert.equal(s.passage, 3);
+assert(s.boarding > 0);
+for (let i = 0; i < 8; i++) s = tick(0.5);
+assert.equal(s.passage, 0);
+assert.equal(s.parts[s.loopNode][6], 0);
+console.log("Deck jump, swim, rope and reboarding in WebAssembly OK");

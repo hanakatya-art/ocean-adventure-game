@@ -195,21 +195,25 @@ void DeckRig::deckhand(const Voyage &v)
 {
     const auto &c = v.crew;
     double t = v.clock;
-    double stride = c.airborne ? 0. : c.moving, run = c.sprint * stride;
+    double stride = c.moving * (1. - c.airBlend), run = c.sprint * stride;
     double swing = std::sin(c.gait) * stride, pulse = std::sin(t * 2.45);
-    double jump = c.airborne ? Clamp((c.foot.z - v.floorAt(c.foot)) * 2., .14, 1.) : 0.;
+    double jump = c.airBlend * (.54 + .46 * Ease(5., .1, std::abs(c.vertical)));
     double slash = c.swing > 0. ? .24 * (v.handTool().yaw + .29) : 0.;
     int station = c.manned;
     bool working = station >= 0;
     double drop = .094 * c.landing;
-    double lean = working ? .094 : .092 * stride + .17 * run + .13 * jump + .18 * c.landing;
+    double lean = .094 * c.actionBlend + .076 * stride + .156 * run + .13 * jump + .18 * c.landing;
     body = {c.foot, c.facing};
-    body.p.z += .006 + (.046 + .042 * run) * std::abs(swing);
-    limbs[0] = Pivot({0, 0, .49}, slash - (.09 + .11 * run) * swing, -lean, .034 * swing);
+    const double bounce = (.042 + .031 * run) * swing * swing;
+    body.p.z += .006 + bounce + c.stepLift;
+    limbs[0] = Pivot({0, 0, .49}, slash - (.075 + .086 * run) * swing + .11 * c.turnLean, -lean,
+                     .03 * swing + .128 * c.turnLean);
     limbs[0].p.z += .012 * pulse - drop;
     limbs[1] = Pivot({0, 0, 1.057}, .063 * swing + .064 * std::sin(t * 1.8), -.23 * lean + .024 * pulse,
                      .043 * swing);
-    limbs[1].p = limbs[1].p + Vec{lean * .46, 0, .014 * pulse - lean * lean * .26 - drop};
+    limbs[1].yaw += .21 * c.turnLean;
+    limbs[1].p = limbs[1].p +
+                 Vec{lean * .46, .067 * c.turnLean, .014 * pulse - lean * lean * .26 - drop - .38 * bounce};
     for (int i = 0; i < 2; i++)
     {
         double side = i ? -1. : 1.;
@@ -221,7 +225,7 @@ void DeckRig::deckhand(const Voyage &v)
             double a = station == Wheel    ? 1.43 + side * std::sin(2.8 * v.rudder) * .69
                        : station == Sheets ? 1.16 + .46 * beat * c.work
                                            : .56 + .48 * beat;
-            double reach = Clamp(c.timer * 5., 0., 1.);
+            double reach = Ease(0., .23, c.timer);
             extend += reach * (station == Wheel ? .58 : station == Sheets ? .29 : .19);
             raise += reach * (a - raise);
             spread = -side * reach * (station == Wheel ? .032 : .23);
@@ -230,10 +234,11 @@ void DeckRig::deckhand(const Voyage &v)
         limbs[2 + i].p.x += lean * .42;
         limbs[2 + i].p.z -= drop;
         limbs[8 + i] = limbs[2 + i];
-        double lift = (.061 + .076 * run) * Clamp(-side * std::cos(c.gait), 0., 1.) * stride;
-        double kick = (.71 + .22 * run) * swing * side + jump * (.77 * side - .14);
+        double lift = (.077 + .066 * run) * Ease(0., 1., -side * std::cos(c.gait)) * stride;
+        double kick = (.61 + .26 * run) * swing * side + jump * (.77 * side - .14);
         limbs[4 + i] = Pivot({0, side * .135, .467}, 0, kick, side * .13 * jump);
-        limbs[4 + i].p.z += lift - (.046 + .042 * run) * std::abs(swing) + .067 * jump;
+        limbs[4 + i].p.z += lift - bounce + .086 * jump - (1. - jump) * .32 * (1. - std::cos(kick));
+        limbs[4 + i].p.x -= .057 * run * side * std::sin(2. * c.gait);
     }
     limbs[6] = Pivot({-.12, 0, .46}, .32 * swing + .17 * std::sin(3.74 * t), .088 * pulse);
     limbs[7] = Pivot({-.19, 0, 1.}, .27 * std::sin(6.1 * t), .23 * std::sin(7.6 * t));
@@ -388,6 +393,94 @@ void DeckRig::angler(const Voyage &v)
         gear[FishNode] = {hook, .31 + .19 * std::sin(9. * t), 1.16 + .21 * std::sin(12. * t),
                           .21 * std::cos(10. * t)};
 }
+void DeckRig::lifesaving(const Voyage &v)
+{
+    const auto &r = v.line;
+    const auto &c = v.crew;
+    if (r.paid < .025 || v.ship.lost())
+        for (int i = RopeStart; i <= TieNode; i++)
+            gear[i] = Hidden();
+    else
+    {
+        const double yaw = std::atan2(r.outward.y, r.outward.x) - Pi * .5;
+        gear[TieNode] = {r.cleat - r.outward * .22, yaw};
+        Vec from = v.ropeAt(0.);
+        for (int i = 0; i < Ropes; i++)
+        {
+            const Vec to = v.ropeAt((i + 1.) / Ropes);
+            Pose &link = gear[RopeStart + i];
+            link = Bone({}, {0, 0, 1}, from, to);
+            link.scale.z = (to - from).length();
+            from = to;
+        }
+        gear[LoopNode] = {from, yaw, .075 * std::sin(v.clock * 2.)};
+    }
+    if (!v.outside()) return;
+    const bool climbing = r.state == Climbing;
+    if (!climbing)
+    {
+        // Keep the head upright in world space even when the ship rolls.
+        const Pose &ship = v.ship.pose;
+        const Vec up = ship.local(ship.p + Vec{0, 0, 1}), ahead = Forward(c.facing);
+        body.pitch = std::asin(Clamp(up.dot(ahead), -1., 1.));
+        body.roll = std::atan2(up.dot(ahead.left()), up.z);
+    }
+    if (r.state == OnLand) return;
+    if (r.state == OverRail)
+    {
+        const double airborne = Ease(0., .30, r.elapsed);
+        for (int i = 0; i < 2; i++)
+        {
+            double side = i ? -1. : 1.;
+            limbs[8 + i] = limbs[2 + i] = Pivot({0, side * .312, .89}, side * .56 * airborne,
+                                                .61 + 1.38 * airborne, side * .93 * airborne);
+            limbs[4 + i] = Pivot({0, side * .135, .467}, 0., -.4 + .44 * side, .24 * side);
+        }
+        limbs[0] = Pivot({0, 0, .49}, 0, -.26 * airborne);
+        limbs[1] = Pivot({0, 0, 1.057}, 0, -.31 * airborne);
+        limbs[1].p.x += .145 * airborne;
+        return;
+    }
+    const double phase = climbing ? Pi * 10. * Ease(.19, .88, r.pull) : r.stroke;
+    const double grip = climbing ? Ease(.04, .29, r.pull) * (1. - Ease(.79, .98, r.pull)) : 0.;
+    const double swim = climbing ? 1. - Ease(0., .29, r.pull) : Ease(0., .30, r.elapsed);
+    const double weight = .22 + .78 * c.moving;
+    const double paddle = swim * weight;
+    const double reach = std::sin(phase);
+    const double lean = .17 * grip + .56 * paddle + .09 * swim;
+    const double twist = .17 * reach * (paddle + grip);
+    const Vec neck{0, 0, 1.057};
+    limbs[0] = Pivot({0, 0, .49}, twist, -lean, .075 * reach * paddle);
+    limbs[1] = Pivot(neck, -.41 * twist, .045 * swim + .32 * grip, .056 * twist);
+    const Vec collar = limbs[0].global(neck) - neck;
+    limbs[1].p = limbs[1].p + collar;
+    limbs[6] = Pivot({-.12, 0, .46}, .36 * reach, -.25 * swim);
+    limbs[7] = Pivot({-.19, 0, 1.}, -.18 * reach, -.26 * swim);
+    limbs[7].p = limbs[7].p + collar;
+    for (int i = 0; i < 2; i++)
+    {
+        const double side = i ? -1. : 1., alternating = side * reach;
+        Vec hand{.27 + .42 * paddle + .23 * alternating * weight,
+                 side * (.405 + .11 * std::cos(phase) * side), .77 + .16 * side * std::cos(phase)};
+        if (climbing)
+        {
+            // Follow alternate handholds on the same moving rope as the mesh.
+            double t = 1. - Ease(.195, .83, r.pull);
+            const double len = Clamp((r.end - r.cleat).length(), 1., 10.);
+            Vec line = body.local(v.ropeAt(Clamp(t - (.10 + .19 * alternating) / len, 0., 1.)));
+            line.z = Clamp(line.z, .72, 1.25);
+            line.x = Clamp(line.x, .18, .435);
+            line.y = side * .079;
+            hand = hand + (line - hand) * grip;
+        }
+        Grip(limbs[8 + i], limbs[2 + i], limbs[0], side, hand, Clamp(grip + swim, .0, 1.));
+        const double kick = swim * (-.77 - .26 * weight + .33 * side * std::sin(phase * 2.)) +
+                            grip * (.19 + .51 * alternating);
+        limbs[4 + i] = Pivot({0, side * .135, .467}, .073 * side, kick, .14 * side * (swim + grip));
+        limbs[4 + i].p.z += grip * (.123 + .094 * alternating);
+    }
+}
+
 void DeckRig::evaluate(const Voyage &v)
 {
     gear[0] = Pivot({-4.03, 0, Deck(-4.03, 0) + 1.02}, 0, 0, 2.8 * v.rudder);
@@ -423,6 +516,7 @@ void DeckRig::evaluate(const Voyage &v)
     rigging(v);
     hold(v);
     angler(v);
+    lifesaving(v);
 }
 View DeckView(const Voyage &v, int mode, double azimuth, double elevation, double zoom)
 {
@@ -432,6 +526,37 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     double fov = 48.;
     bool close = mode == 0 && !v.ship.lost();
     double minAspect = close ? .74 : mode == 8 ? .90 : mode == 6 ? .91 : mode < 3 || mode >= 7 ? 1.05 : 1.45;
+    if (close && v.outside())
+    {
+        const auto &r = v.line;
+        const double rise = Ease(.03, .5, r.elapsed);
+        const double high = r.state == OverRail ? 1.07 : r.state == OnLand ? 1.1 : .92;
+        Vec focus = r.position + Vec{0, 0, high};
+        const double yaw = r.headingAtExit + std::atan2(2.83, 4.15) + azimuth;
+        const double tilt = Clamp(.36 + elevation, -.075, 1.43);
+        const double boom = zoom * (r.state == Swimming ? 3.76 : 4.85);
+        Vec delta = (Forward(yaw) * (-std::cos(tilt)) + Vec{0, 0, std::sin(tilt)}) * boom;
+        if (r.state == Climbing)
+        {
+            delta = b.vector(r.outward * 4. + r.outward.left() * 2.25 + Vec{0, 0, 1.05}) * zoom;
+            focus = focus + b.vector(r.outward * (-.21));
+        }
+        Vec eye = focus + delta;
+        // Keep the boom above the sea. A high view clears the gunwale when
+        // the swimmer is looking out to sea with the ship at their back.
+        if (r.state != Climbing)
+        {
+            const Vec local = b.local(eye);
+            const double behind = Clamp(Beam(local.x) + .68 - std::abs(local.y), 0., 1.) *
+                                  Ease(-11.8, -9.5, local.x) * Ease(12.5, 10.8, local.x);
+            const Vec ray = b.local(focus);
+            const double near = Ease(2.0, .15, std::abs(ray.y) - Beam(ray.x));
+            eye.z += behind * (3.65 + 2.2 * near) * rise;
+        }
+        eye.z = Clamp(eye.z, v.surface(eye) + .94, 1500.);
+        if (r.state == OnLand) eye.z = Clamp(eye.z, v.distance(eye, 1) + .48, 1500.);
+        return {eye, focus, r.state == Climbing ? 53. : 57., .74};
+    }
     if (close && v.trip.survey > 0.)
     {
         const Vec focus = GateSite + Vec{0, 0, 6.42};
@@ -598,7 +723,8 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     else if (close && c.foot.x > 5.35)
     {
         const double forecastle = Ease(5.35, 7.88, c.foot.x);
-        offset = offset * (1. - forecastle) + Vec{-.86, -3.43, .86} * forecastle;
+        // The higher bow changes camera height, not the direction of W.
+        offset.z = offset.z * (1. - forecastle) + .86 * forecastle;
         fov += 9. * forecastle;
     }
     Vec aim = v.ship.lost() ? b.p.flat() + Vec{0, 0, 2} : b.global(centre);

@@ -103,7 +103,7 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
         if (!Part) return false;
         Part->SetVisibility(false);
     }
-    for (auto Name : {TEXT("Equipment"), TEXT("Refit"), TEXT("Angler")})
+    for (auto Name : {TEXT("Equipment"), TEXT("Refit"), TEXT("Angler"), TEXT("Rescue")})
     {
         FSeaModel Equipment;
         if (!Equipment.Load(Owner, Bori.Root, Name, Library)) return false;

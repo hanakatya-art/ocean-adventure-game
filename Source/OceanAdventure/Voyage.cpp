@@ -307,7 +307,7 @@ bool Voyage::canMove(Vec a, Vec b) const
 }
 int Voyage::nearest() const
 {
-    if (crew.airborne || crew.manned == Patch || crew.manned == Hatch) return Walk;
+    if (outside() || crew.airborne || crew.manned == Patch || crew.manned == Hatch) return Walk;
     double best = UseRadius + 1., second = best;
     int place = Walk;
     for (int i = 0; i < PlaceCount; ++i)
@@ -322,7 +322,7 @@ int Voyage::nearest() const
             else if (std::abs(crew.foot.x - 1.27) < .84 && std::abs(crew.foot.y) < .41)
                 d = std::abs(crew.foot.y);
         }
-        if (d > UseRadius + 1.e-9 || !canMove(crew.foot, at)) continue;
+        if (d > UseRadius + 1.e-9 || !manualPath(crew.foot, at)) continue;
         if (d < best)
         {
             second = best;
@@ -373,11 +373,11 @@ bool Voyage::plan(Vec goal)
             finish = i;
         }
     }
-    if (start < 0 || finish < 0) return false;
+    if (finish < 0) return false;
     int back = 1;
     queue[0] = short(finish);
     from[finish] = short(finish);
-    for (int read = 0; read < back && from[start] < 0; ++read)
+    for (int read = 0; read < back && (start < 0 || from[start] < 0); ++read)
     {
         int cur = queue[read];
         const Vec p = point(cur);
@@ -392,7 +392,25 @@ bool Voyage::plan(Vec goal)
             queue[back++] = short(j);
         }
     }
-    if (from[start] < 0) return false;
+    if (start < 0 || from[start] < 0)
+    {
+        // Manual movement can end on the rail, a carriage, or closer to a
+        // mast than the route grid allows. Join the closest reachable cell
+        // with the same smaller clearance the player used to get here.
+        start = -1;
+        double best = crew.below ? .68 : 3.6;
+        for (int i = 0; i < back; ++i)
+        {
+            Vec p = point(queue[i]);
+            double d = (p - crew.foot.flat()).length();
+            if (d < best && manualPath(crew.foot, p))
+            {
+                start = queue[i];
+                best = d;
+            }
+        }
+        if (start < 0) return false;
+    }
     routeLength = routeIndex = 0;
     for (int i = start;; i = from[i])
     {
@@ -405,7 +423,7 @@ bool Voyage::plan(Vec goal)
 }
 void Voyage::command(int destination)
 {
-    if (crew.airborne || crew.manned == Hatch) return;
+    if (outside() || crew.airborne || crew.manned == Hatch) return;
     if (destination == Patch && !ship.holes)
     {
         notify(Dry);
@@ -451,7 +469,7 @@ void Voyage::command(int destination)
     else if (destination < Wheel || destination >= PlaceCount)
         return;
     Vec goal = destination == Patch ? workSite(crew.patch) : station(destination).at;
-    if ((goal - crew.foot).flat().length() <= UseRadius && canMove(crew.foot, goal))
+    if ((goal - crew.foot).flat().length() <= UseRadius && manualPath(crew.foot, goal))
     {
         routeIndex = 0;
         routeLength = 1;
@@ -474,6 +492,23 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
         return;
     }
     if (ship.lost() || crew.manned == Hatch) return;
+    if (outside())
+    {
+        if (line.state == Climbing) return;
+        if (pressed & (Use | Act))
+        {
+            // Remember a grab while the free end is still dropping.
+            if (line.state == Swimming && line.range < 3.25)
+                line.request = 1.35;
+            else if (line.state == OnLand && (pressed & Act) && !crew.airborne)
+                jump(held);
+            else if (line.state == OverRail && line.elapsed < .11 && (pressed & Act) && !crew.airborne)
+                line.velocity.z = 4.9;
+            else
+                notify(SwimCloser, 1.);
+        }
+        return;
+    }
     if (pressed & Release)
     {
         crew.tool = EmptyHands;
@@ -484,7 +519,12 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
     }
     if (pressed & (TrimAuto | SelectMast | Reef | Tack)) handleBraces(pressed);
     if (pressed & (EquipBlade | EquipPistol | EquipGlass | Strike)) wield(pressed, viewForward, viewEye);
-    if (crew.airborne) return;
+    if (crew.airborne)
+    {
+        if ((pressed & Act) && crew.vertical < 0. && crew.foot.z - floorAt(crew.foot) < .62)
+            crew.jumpBuffer = .13;
+        return;
+    }
     if (pressed & Repair)
     {
         command(Patch);
@@ -516,12 +556,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
         if (crew.manned == Angling) reel();
         if (crew.manned == Wheel) rudder = 0;
         if (crew.manned == Sheets) canvasGoal = canvasGoal > .5 ? 0 : 1;
-        if (crew.manned == Walk && crew.destination == Walk)
-        {
-            crew.vertical = crew.below ? 1.65 : 4.8;
-            crew.landing = 0;
-            crew.airborne = true;
-        }
+        if (crew.manned == Walk && crew.destination == Walk) jump(held);
     }
 }
 void Voyage::aimGun(double horizontal, double vertical)
@@ -558,6 +593,14 @@ void Voyage::walk(int held, Vec viewForward)
     bool running =
         crew.manned == Walk && crew.destination == Walk && (lon || lat) && (held & Run) && !crew.scoped;
     crew.sprint = ShiftToward(crew.sprint, running && trip.food > 0 ? 1. : 0., H * 5.5);
+    crew.airBlend = ShiftToward(crew.airBlend, crew.airborne ? 1. : 0., H * 9.);
+    crew.turnLean *= .82;
+    crew.stepLift *= .74;
+    crew.jumpBuffer = ShiftToward(crew.jumpBuffer, 0., H);
+    crew.actionBlend = ShiftToward(crew.actionBlend, crew.manned != Walk ? 1. : 0., H * 6.);
+    anchor = ShiftToward(anchor, anchorGoal, H * .84);
+    canvas = ShiftToward(canvas, canvasGoal, H * (canvasGoal < canvas ? .42 : .65));
+    if (outside()) return;
     Vec prev = crew.foot;
     if (crew.manned == Walk)
     {
@@ -565,6 +608,8 @@ void Voyage::walk(int held, Vec viewForward)
         if (crew.destination != Walk)
         {
             double budget = H * 3.55 * footing();
+            if (routeIndex < routeLength)
+                budget *= .39 + .61 * Ease(.015, .61, (route[routeLength - 1] - p).length());
             while (budget > 0 && routeIndex < routeLength)
             {
                 Vec d = route[routeIndex] - p;
@@ -594,53 +639,19 @@ void Voyage::walk(int held, Vec viewForward)
                     notify(anchorGoal > .5 ? AnchorDown : AnchorUp);
                 }
             }
+            crew.foot = {p.x, p.y, floorAt(p)};
         }
         else
         {
-            const Vec bow = Forward(ship.pose.yaw), ray = viewForward.flat();
-            double span = ray.length();
-            const Vec f = span > 1.e-6 ? Vec{ray.dot(bow) / span, ray.dot(bow.left()) / span} : Vec{1, 0};
-            const Vec direction = f * lon + f.left() * lat;
-            const double pace = crew.scoped ? 1.65 : (3.25 + 3.35 * crew.sprint) * footing();
-            const Vec desired = direction * (pace / Clamp(direction.length(), 1., 1.42));
-            const double control = !crew.airborne ? 1. : (lon || lat) ? .14 : .019;
-            crew.momentum = crew.momentum + (desired - crew.momentum) * control;
-            const Vec delta = crew.momentum * H;
-            if (canMove(p, {p.x + delta.x, p.y}))
-                p.x += delta.x;
-            else
-                crew.momentum.x = 0;
-            if (canMove(p, {p.x, p.y + delta.y}) && canMove(prev, {p.x, p.y + delta.y}))
-                p.y += delta.y;
-            else
-                crew.momentum.y = 0;
-            if (crew.tool != EmptyHands && span > 1.e-6)
-            {
-                crew.facing = std::atan2(f.y, f.x);
-                crew.aimPitch = Clamp(std::atan2(viewForward.z, span), -.85, .68);
-            }
-        }
-        crew.foot = {p.x, p.y, floorAt(p)};
-        if (crew.airborne)
-        {
-            // Sailor and landing plane use the same moving frame, even in rough seas.
-            constexpr double fall = 12.;
-            const double height = prev.z + H * (crew.vertical - .5 * fall * H);
-            crew.vertical -= H * fall;
-            if (height > crew.foot.z)
-                crew.foot.z = height;
-            else
-            {
-                crew.vertical = 0.;
-                crew.airborne = false;
-                crew.landing = 1.;
-            }
+            moveFreely(held, viewForward);
+            if (outside()) return;
         }
         Vec d = (crew.foot - prev).flat();
         if (crew.manned == Walk && crew.tool == EmptyHands && d.length() > .0001)
         {
-            const double yaw = WrapAngle(std::atan2(d.y, d.x) - crew.facing);
-            crew.facing = WrapAngle(crew.facing + Clamp(yaw, -.37, .37));
+            const double turn = WrapAngle(std::atan2(d.y, d.x) - crew.facing);
+            crew.facing = WrapAngle(crew.facing + Clamp(turn * .32, -.25, .25));
+            crew.turnLean += .18 * Clamp(turn, -1., 1.);
         }
         if (crew.swing > 0.) swingBlade();
     }
@@ -676,8 +687,6 @@ void Voyage::walk(int held, Vec viewForward)
     const double stride = crew.manned == Walk ? (crew.foot - prev).flat().length() : 0.;
     crew.moving = ShiftToward(crew.moving, Clamp(stride / (H * 3.25), 0., 1.), H * 9.);
     if (!crew.airborne) crew.gait += stride * (4.55 - 1.36 * crew.sprint);
-    anchor = ShiftToward(anchor, anchorGoal, H * .84);
-    canvas = ShiftToward(canvas, canvasGoal, H * (canvasGoal < canvas ? .42 : .65));
 }
 void Voyage::mend()
 {
@@ -909,6 +918,7 @@ void Voyage::sail()
     ship.pose.yaw = WrapAngle(ship.pose.yaw + ship.turn * H);
     ship.velocity = ship.velocity + (f * surge + r * sway) * H;
     if (trim.tack) ship.velocity = Rotate(ship.velocity, ship.turn * H);
+    if (outside() && anchor == 0.) ship.velocity = ship.velocity + (stream - ship.velocity) * (.54 * H);
     if (anchor >= 1. && ship.velocity.length() < .035) ship.velocity = {};
     ship.pose.p = ship.pose.p + ship.velocity * H;
     for (int k = 0; k < 2; ++k)
@@ -1384,6 +1394,11 @@ void Voyage::step(int held, Vec viewForward)
     fight();
     if (ship.lost())
     {
+        if (outside())
+        {
+            line = {};
+            crew = {};
+        }
         ship.velocity = {};
         ship.turn = 0;
         if (crew.manned == Patch) crew.foot = workSite(crew.patch);
@@ -1399,6 +1414,8 @@ void Voyage::step(int held, Vec viewForward)
     }
     floatActor(ship);
     floatActor(pirate);
+    if (!ship.lost() && outside()) moveOutside(held, viewForward);
+    if (!outside() && line.paid > 0.) line.paid = ShiftToward(line.paid, 0., 1.35 * H);
     effects();
 }
 void Voyage::advance(double dt, int held, int pressed, int destination, Vec viewForward, Vec viewEye)

@@ -1,7 +1,13 @@
 #include "DeckRig.h"
 #include "SailCloth.h"
 using namespace FirstSea;
+#if defined(__wasm__)
 #define LINK(name) extern "C" __attribute__((export_name(#name)))
+#elif defined(_WIN32)
+#define LINK(name) extern "C" __declspec(dllexport)
+#else
+#define LINK(name) extern "C" __attribute__((visibility("default")))
+#endif
 namespace
 {
 unsigned char chart[ChartBytes];
@@ -175,6 +181,16 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(tool, c.tool);
     FIELD(scoped, c.scoped);
     FIELD(airborne, c.airborne);
+    FIELD(passage, world.line.state);
+    FIELD(paid, world.line.paid);
+    FIELD(boarding, world.line.pull);
+    FIELD(ropeReady, world.line.ready);
+    FIELD(ropeDistance, world.line.range);
+    FIELD(shipBearing, std::atan2(s.pose.p.y - world.line.position.y, s.pose.p.x - world.line.position.x));
+    FIELD(shipRange, (s.pose.p - world.line.position).flat().length());
+    const Vec rescue = s.pose.global(world.ropeAt(1.)) - world.line.position;
+    FIELD(ropeBearing, std::atan2(rescue.y, rescue.x));
+    FIELD(loopNode, LimbCount + LoopNode);
     FIELD(sprint, c.sprint);
     FIELD(moving, c.moving);
     FIELD(deck, world.floorAt(rig.body.p));

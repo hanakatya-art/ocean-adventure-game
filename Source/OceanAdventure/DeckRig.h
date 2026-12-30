@@ -7,20 +7,21 @@ inline constexpr const char *Limbs[] = {"Coat",    "Head",      "ArmL",     "Arm
                                         "Cutlass", "Flintlock", "Spyglass", "RepairHammer", "Timber",
                                         "Stage",   "LineL",     "LineR",    "FishingRod"};
 inline constexpr const char *Machinery[] = {
-    "Wheel",     "Drum",      "Windlass",   "Anchor",    "Hawser",    "Gun0",      "Gun1",     "Gun2",
-    "Gun3",      "Gun4",      "Gun5",       "Sail0",     "Sail1",     "Sail2",     "Sail3",    "Sail4",
-    "Carriage0", "Carriage1", "Carriage2",  "Carriage3", "Carriage4", "Carriage5", "Truck0A",  "Truck0B",
-    "Truck0C",   "Truck0D",   "Truck1A",    "Truck1B",   "Truck1C",   "Truck1D",   "Truck2A",  "Truck2B",
-    "Truck2C",   "Truck2D",   "Truck3A",    "Truck3B",   "Truck3C",   "Truck3D",   "Truck4A",  "Truck4B",
-    "Truck4C",   "Truck4D",   "Truck5A",    "Truck5B",   "Truck5C",   "Truck5D",   "Bullseye", "Mend0",
-    "Mend1",     "Mend2",     "Mend3",      "Mend4",     "Mend5",     "Mend6",     "Mend7",    "Mend8",
-    "Mend9",     "Yard0",     "Yard1",      "Yard2",     "Yard3",     "Yard4",     "Brace0",   "Brace1",
-    "Brace2",    "Brace3",    "Brace4",     "Brace5",    "Brace6",    "Brace7",    "Brace8",   "Brace9",
-    "Brace10",   "Brace11",   "Brace12",    "Brace13",   "Brace14",   "Brace15",   "Brace16",  "Brace17",
-    "Grating",   "PumpGrip",  "BilgeWater", "Breach0",   "Breach1",   "Breach2",   "Breach3",  "Breach4",
-    "Breach5",   "Breach6",   "Breach7",    "Breach8",   "Breach9",   "Plug0",     "Plug1",    "Plug2",
-    "Plug3",     "Plug4",     "Plug5",      "Plug6",     "Plug7",     "Plug8",     "Plug9",    "Leader",
-    "Bobber",    "Silverfish"};
+    "Wheel",     "Drum",       "Windlass",   "Anchor",    "Hawser",    "Gun0",      "Gun1",       "Gun2",
+    "Gun3",      "Gun4",       "Gun5",       "Sail0",     "Sail1",     "Sail2",     "Sail3",      "Sail4",
+    "Carriage0", "Carriage1",  "Carriage2",  "Carriage3", "Carriage4", "Carriage5", "Truck0A",    "Truck0B",
+    "Truck0C",   "Truck0D",    "Truck1A",    "Truck1B",   "Truck1C",   "Truck1D",   "Truck2A",    "Truck2B",
+    "Truck2C",   "Truck2D",    "Truck3A",    "Truck3B",   "Truck3C",   "Truck3D",   "Truck4A",    "Truck4B",
+    "Truck4C",   "Truck4D",    "Truck5A",    "Truck5B",   "Truck5C",   "Truck5D",   "Bullseye",   "Mend0",
+    "Mend1",     "Mend2",      "Mend3",      "Mend4",     "Mend5",     "Mend6",     "Mend7",      "Mend8",
+    "Mend9",     "Yard0",      "Yard1",      "Yard2",     "Yard3",     "Yard4",     "Brace0",     "Brace1",
+    "Brace2",    "Brace3",     "Brace4",     "Brace5",    "Brace6",    "Brace7",    "Brace8",     "Brace9",
+    "Brace10",   "Brace11",    "Brace12",    "Brace13",   "Brace14",   "Brace15",   "Brace16",    "Brace17",
+    "Grating",   "PumpGrip",   "BilgeWater", "Breach0",   "Breach1",   "Breach2",   "Breach3",    "Breach4",
+    "Breach5",   "Breach6",    "Breach7",    "Breach8",   "Breach9",   "Plug0",     "Plug1",      "Plug2",
+    "Plug3",     "Plug4",      "Plug5",      "Plug6",     "Plug7",     "Plug8",     "Plug9",      "Leader",
+    "Bobber",    "Silverfish", "Rope0",      "Rope1",     "Rope2",     "Rope3",     "Rope4",      "Rope5",
+    "Rope6",     "Rope7",      "Rope8",      "Rope9",     "Rope10",    "Rope11",    "RescueLoop", "TieOff"};
 inline constexpr const char *RaiderParts[] = {"Gun1",    "Carriage1", "Truck1A",
                                               "Truck1B", "Truck1C",   "Truck1D"};
 constexpr int LimbCount = sizeof(Limbs) / sizeof(Limbs[0]),
@@ -34,7 +35,8 @@ constexpr int HandleNode = GratingNode + 1, FloodNode = HandleNode + 1, LeakStar
               PlugStart = LeakStart + ZoneCount;
 constexpr int RodNode = StageNode + 3, LeaderNode = PlugStart + ZoneCount, BobberNode = LeaderNode + 1,
               FishNode = LeaderNode + 2;
-static_assert(FishNode + 1 == GearCount && RodNode + 1 == LimbCount);
+constexpr int RopeStart = FishNode + 1, Ropes = 12, LoopNode = RopeStart + Ropes, TieNode = LoopNode + 1;
+static_assert(TieNode + 1 == GearCount && RodNode + 1 == LimbCount);
 struct DeckRig
 {
     Pose body{};
@@ -44,6 +46,7 @@ struct DeckRig
     void evaluate(const Voyage &v);
 
   private:
+    void lifesaving(const Voyage &v);
     void angler(const Voyage &v);
     void hold(const Voyage &v);
     void rigging(const Voyage &v);
