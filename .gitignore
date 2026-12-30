@@ -20,3 +20,20 @@ Preview.html
 /sea_test
 /voyage_test
 /.ruff_cache/
+
+# Unity 6 regenerates these files locally. Native plugins and the sea pack
+# are staged by tools/unity/build.py and shipped in the project ZIP.
+/Unity/[Ll]ibrary/
+/Unity/[Tt]emp/
+/Unity/[Oo]bj/
+/Unity/[Ll]ogs/
+/Unity/[Uu]ser[Ss]ettings/
+/Unity/Build*/
+/Unity/MemoryCaptures/
+/Unity/Assets/Plugins/
+/Unity/Assets/Plugins.meta
+/Unity/Assets/StreamingAssets/
+/Unity/Assets/StreamingAssets.meta
+/Unity/*.csproj
+/Unity/*.unitypackage
+/Unity/*.pidb

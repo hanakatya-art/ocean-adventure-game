@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 28
+  productGUID: 7248f4ca6fbd45a2b8ab729bd8b7eee1
+  companyName: Windward
+  productName: Bori
+  defaultScreenWidth: 1600
+  defaultScreenHeight: 900
+  defaultIsNativeResolution: 0
+  resizableWindow: 1
+  fullscreenMode: 3
+  allowFullscreenSwitch: 1
+  usePlayerLog: 1
+  runInBackground: 0
+  m_ActiveColorSpace: 1
+  use32BitDisplayBuffer: 1
+  m_StereoRenderingPath: 0
+  bundleVersion: 0.9.0
+  applicationIdentifier:
+    Standalone: art.hanakatya.bori
+  scriptingBackend:
+    Standalone: 0
+  activeInputHandler: 0
