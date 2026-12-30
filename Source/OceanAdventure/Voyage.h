@@ -1,7 +1,7 @@
 #pragma once
 #include <cmath>
 
-// Shared by Unreal and the standalone browser build. Metres, seconds and radians.
+// Shared by Unity, Unreal and the standalone browser build. Metres, seconds and radians.
 // X east (bow), Y north (port), Z up.
 namespace FirstSea
 {

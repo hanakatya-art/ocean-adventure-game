@@ -538,7 +538,7 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
         Vec delta = (Forward(yaw) * (-std::cos(tilt)) + Vec{0, 0, std::sin(tilt)}) * boom;
         if (r.state == Climbing)
         {
-            delta = b.vector(r.outward * 4. + r.outward.left() * 2.25 + Vec{0, 0, 1.05}) * zoom;
+            delta = b.vector(r.outward * 2.81 + r.outward.left() * 3.86 + Vec{0, 0, .83}) * zoom;
             focus = focus + b.vector(r.outward * (-.21));
         }
         Vec eye = focus + delta;

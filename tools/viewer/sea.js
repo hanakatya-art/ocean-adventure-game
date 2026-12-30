@@ -17,6 +17,7 @@ const header = `
   varying vec3 coord;
   uniform vec4 wx,env,hull,enemyBoat,region;
   uniform vec2 waveBase, submerge;
+  uniform vec3 swimmer;
   uniform mat4 toShip;
   uniform float opening;
   uniform vec3 sun;
@@ -137,6 +138,7 @@ export function environment(scene, assets, renderer, fx) {
     region: uniform(new T.Vector4()),
     waveBase: uniform(new T.Vector2()),
     submerge: uniform(new T.Vector2()),
+    swimmer: uniform(vector()),
     toShip: uniform(new T.Matrix4()),
     opening: uniform(0),
     camRight: uniform(vector()),
@@ -190,6 +192,12 @@ export function environment(scene, assets, renderer, fx) {
     u.opening.value = s.lost ? 0 : s.hatch;
     u.hull.value.set(ship[0], ship[1], ship[3], s.wake);
     u.submerge.value.set(s.sink, s.enemySink);
+    const swimmer = assets.models.Bori.matrixWorld.elements;
+    u.swimmer.value.set(
+      swimmer[12],
+      -swimmer[14],
+      s.passage === 2 ? 0.34 + s.moving * 0.58 : 0,
+    );
     u.enemyBoat.value.set(enemy[0], enemy[1], enemy[3], 0);
     const angle = (opt.minutes / 720 - 0.5) * PI;
     const sun = u.sun.value

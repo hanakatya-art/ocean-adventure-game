@@ -40,6 +40,10 @@ vec3 OA_seaRadiance(vec3 P, vec3 V, vec3 sun, vec4 weather, vec4 env,
     vec2 fine = (a.rg-.5)*.43 + (b.gr-.5)*vec2(.285,-.285) + (c.rg-.5)*.205 + (f.gr-.5)*vec2(.32,-.32);
     float distanceFade = 1.-smoothstep(15.,84.,d);
     vec2 grad = wave.xy + fine*(.98+.42*env.w+.116*distanceFade);
+    vec2 offset = p-swimmer.xy;
+    float radius = length(offset);
+    float stroke = swimmer.z*exp(-1.9*abs(radius-.49))*sin(radius*19.-seconds*8.);
+    grad += offset/max(.001,radius)*.18*stroke;
     vec3 N = normalize(vec3(-grad,1.));
     vec3 R = reflect(-V,N);
     float nv = clamp(dot(N,V),0.,1.);
@@ -108,6 +112,7 @@ vec3 OA_seaRadiance(vec3 P, vec3 V, vec3 sun, vec4 weather, vec4 env,
     wake += .49*pace*(1.-smoothstep(1.8,5.2,abs(deck.y)))*smoothstep(17.,22.,aft)*(1.-smoothstep(22.,44.,aft));
     float breaker = smoothstep(.44,.98,height)*(.076+.33*env.w);
     float intensity = max(max(breaker,wake),max(strike,beach));
+    intensity = max(intensity, .83*stroke);
     if (submerge.x>0.) intensity=max(intensity,OA_founder(edges.x,submerge.x,f.b));
     if (submerge.y>0.) intensity=max(intensity,OA_founder(edges.y,submerge.y,f.b));
     float foam = smoothstep(.566,.937,ripple+intensity*.45)*smoothstep(.08,.51,intensity);

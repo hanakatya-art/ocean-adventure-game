@@ -134,7 +134,10 @@ namespace Windward
                     Quad(at,x*(size*.54f),y*(size*.075f),new Color(.28f,.105f,.033f,Mathf.Min(1,fade*5)),-1);
                 }
                 else if (type == 2)
-                    Quad(at,right*(size*.43f),up*(size*.66f),new Color(.73f,.91f,1,fade*.93f),.26f);
+                {
+                    float drop = size*(s.Location == Passage.Swim ? .47f : 1);
+                    Quad(at,right*(drop*.43f),up*(drop*.66f),new Color(.73f,.91f,1,fade*.93f),.26f);
+                }
                 else if (type == 3)
                 {
                     float r = size * (2.3f - fade*1.7f);

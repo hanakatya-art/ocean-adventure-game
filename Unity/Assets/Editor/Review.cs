@@ -21,8 +21,10 @@ namespace Windward.Editor
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("편집 모드에서 열어 주세요.");
+            Trial.ValidateScene();
             var preview = new PreviewRenderUtility();
             VoyageRenderer renderer = null;
+            ShipHud hud = null;
             try
             {
                 foreach (Light light in preview.lights) light.enabled = false;
@@ -35,6 +37,8 @@ namespace Windward.Editor
                 Directory.CreateDirectory(folder);
                 var s = renderer.State;
                 var view = Orbit.Home;
+                var helm = new Helm(renderer);
+                if (Option("-boriHud","off") == "on") hud = new ShipHud(renderer,helm);
                 Climate weather = renderer.Weather[0];
 
                 void Shot(string name, float minutes = 840, int mode = 0, double pan = 0,
@@ -46,6 +50,19 @@ namespace Windward.Editor
                     preview.BeginStaticPreview(new Rect(0,0,width,height));
                     preview.camera.aspect = (float)width/height;
                     renderer.Present(view, weather, minutes, 0, true, Option("-boriMirror","on") == "on");
+                    if (hud != null)
+                    {
+                        helm.View = view;
+                        helm.Weather = weather;
+                        helm.Minutes = minutes;
+                        helm.Sky = name == "snow" ? 2 : name == "storm" ? 1 : 0;
+                        helm.Menu = name == "map" ? "map" : null;
+                        hud.Layout(width,height);
+                        Canvas.ForceUpdateCanvases();
+                        // Unity excludes UI canvases from Preview cameras. Use
+                        // the game camera's culling rules for this static image.
+                        preview.camera.cameraType = CameraType.Game;
+                    }
                     preview.Render(true);
                     Texture2D image = preview.EndStaticPreview();
                     try
@@ -70,6 +87,7 @@ namespace Windward.Editor
 
                 Advance(.3);
                 Shot("deck");
+                Shot("map");
                 Shot("ship",840,2);
                 Shot("sunset",1060,8);
                 Shot("island",840,4);
@@ -118,6 +136,7 @@ namespace Windward.Editor
             }
             finally
             {
+                hud?.Dispose();
                 renderer?.Dispose();
                 preview.Cleanup();
             }

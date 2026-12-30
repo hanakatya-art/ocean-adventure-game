@@ -498,12 +498,15 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
         if (pressed & (Use | Act))
         {
             // Remember a grab while the free end is still dropping.
-            if (line.state == Swimming && line.range < 3.25)
+            if ((line.state == Swimming || (line.state == OnLand && (pressed & Use))) && line.range < 3.25)
                 line.request = 1.35;
             else if (line.state == OnLand && (pressed & Act) && !crew.airborne)
                 jump(held);
             else if (line.state == OverRail && line.elapsed < .11 && (pressed & Act) && !crew.airborne)
+            {
                 line.velocity.z = 4.9;
+                crew.airborne = true;
+            }
             else
                 notify(SwimCloser, 1.);
         }
