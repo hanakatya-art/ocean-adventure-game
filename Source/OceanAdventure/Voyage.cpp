@@ -97,11 +97,11 @@ bool CrossesBox(Vec a, Vec b, double x0, double x1, double y0, double y1)
 bool CanWalk(Vec a, Vec b)
 {
     if (b.x < -9.52 || b.x > 8.23 || std::abs(b.y) > Beam(b.x) - .38) return false;
-    if (std::abs(Deck(a.x, a.y) - Deck(b.x, b.y)) >= .33) return false;
-    auto stair = [](Vec p) { return std::abs(std::abs(p.y) - 2.) <= .5; };
+    if (std::abs(Deck(a.x, a.y) - Deck(b.x, b.y)) > MaxStep) return false;
+    auto stair = [](Vec p) { return std::abs(std::abs(p.y) - 2.) <= .48; };
     if ((a.x < -4 || b.x < -4) && (a.x > -5.6 || b.x > -5.6) && stair(a) != stair(b)) return false;
     if ((a.x > 7.05 || b.x > 7.05) && (a.x < 7.62 || b.x < 7.62) &&
-        (std::abs(a.y) < .5) != (std::abs(b.y) < .5))
+        (std::abs(a.y) < .48) != (std::abs(b.y) < .48))
         return false;
     const Vec delta = (b - a).flat();
     const double length = delta.dot(delta);
@@ -143,8 +143,8 @@ double Deck(double x, double y)
     const double z = Sheer(x);
     if (x <= -5.6) return z + 1.78;
     if (x >= 7.62) return z + .79;
-    if (x < -3.7 && std::abs(std::abs(y) - 2.) <= .5) return z + 1.78 * (-3.7 - x) / 1.9;
-    if (x > 6.77 && std::abs(y) < .5) return z + .79 * (x - 6.77) / .85;
+    if (x < -3.7 && std::abs(std::abs(y) - 2.) <= .48) return z + 1.78 * (-3.7 - x) / 1.9;
+    if (x > 6.77 && std::abs(y) < .48) return z + .79 * (x - 6.77) / .85;
     if (std::abs(x - 1.27) < .9 && std::abs(y) < .97) return z + .174;
     return z;
 }
@@ -504,7 +504,7 @@ void Voyage::input(int held, int pressed, int destination, Vec viewForward, Vec 
                 jump(held);
             else if (line.state == OverRail && line.elapsed < .11 && (pressed & Act) && !crew.airborne)
             {
-                line.velocity.z = 4.9;
+                line.velocity.z = JumpSpeed;
                 crew.airborne = true;
             }
             else
@@ -591,14 +591,18 @@ void Voyage::walk(int held, Vec viewForward)
     crew.work = 0;
     trimSails(crew.manned == Sheets ? lat : 0.);
     crew.powder = ShiftToward(crew.powder, 0., H);
-    crew.landing = ShiftToward(crew.landing, 0., H * 5.6);
+    // Damped compression on contact, then the knees straighten over a few frames.
+    crew.landSpeed -= H * (375. * crew.landing + 28. * crew.landSpeed);
+    crew.landing = Clamp(crew.landing + H * crew.landSpeed, 0., 1.);
+    if (crew.landing == 0.) crew.landSpeed = 0.;
     targetKick = ShiftToward(targetKick, 0., H * 1.75);
     bool running =
         crew.manned == Walk && crew.destination == Walk && (lon || lat) && (held & Run) && !crew.scoped;
     crew.sprint = ShiftToward(crew.sprint, running && trip.food > 0 ? 1. : 0., H * 5.5);
     crew.airBlend = ShiftToward(crew.airBlend, crew.airborne ? 1. : 0., H * 9.);
     crew.turnLean *= .82;
-    crew.stepLift *= .74;
+    crew.stepLift *= .78;
+    crew.stair *= .84;
     crew.jumpBuffer = ShiftToward(crew.jumpBuffer, 0., H);
     crew.actionBlend = ShiftToward(crew.actionBlend, crew.manned != Walk ? 1. : 0., H * 6.);
     anchor = ShiftToward(anchor, anchorGoal, H * .84);
@@ -610,7 +614,7 @@ void Voyage::walk(int held, Vec viewForward)
         Vec p = prev.flat();
         if (crew.destination != Walk)
         {
-            double budget = H * 3.55 * footing();
+            double budget = H * 3.55 * footing() * (1. - .25 * crew.stair);
             if (routeIndex < routeLength)
                 budget *= .39 + .61 * Ease(.015, .61, (route[routeLength - 1] - p).length());
             while (budget > 0 && routeIndex < routeLength)
@@ -650,6 +654,11 @@ void Voyage::walk(int held, Vec viewForward)
             if (outside()) return;
         }
         Vec d = (crew.foot - prev).flat();
+        if (!crew.airborne && d.length() > .001)
+        {
+            const double slope = std::abs(crew.foot.z - prev.z) / d.length();
+            crew.stair += .16 * Ease(.34, .90, slope);
+        }
         if (crew.manned == Walk && crew.tool == EmptyHands && d.length() > .0001)
         {
             const double turn = WrapAngle(std::atan2(d.y, d.x) - crew.facing);

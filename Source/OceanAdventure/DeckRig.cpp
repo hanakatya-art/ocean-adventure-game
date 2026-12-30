@@ -234,7 +234,7 @@ void DeckRig::deckhand(const Voyage &v)
         limbs[2 + i].p.x += lean * .42;
         limbs[2 + i].p.z -= drop;
         limbs[8 + i] = limbs[2 + i];
-        double lift = (.077 + .066 * run) * Ease(0., 1., -side * std::cos(c.gait)) * stride;
+        double lift = (.077 + .066 * run + .146 * c.stair) * Ease(0., 1., -side * std::cos(c.gait)) * stride;
         double kick = (.61 + .26 * run) * swing * side + jump * (.77 * side - .14);
         limbs[4 + i] = Pivot({0, side * .135, .467}, 0, kick, side * .13 * jump);
         limbs[4 + i].p.z += lift - bounce + .086 * jump - (1. - jump) * .32 * (1. - std::cos(kick));

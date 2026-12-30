@@ -32,6 +32,22 @@ bool onDeck(Vec p)
     return p.x >= -9.99 && p.x <= 11.15 && std::abs(p.y) <= Beam(p.x);
 }
 } // namespace
+// Upper surface in ship coordinates. A carriage has a vertical side, not
+// a steep invisible ramp. Rotate its footprint with the trucks.
+double Voyage::floorAt(Vec p) const
+{
+    if (crew.below) return HoldDeck;
+    double floor = Deck(p.x, p.y);
+    if (std::abs(p.y) < .75) return floor;
+    for (int g = 0; g < 6; ++g)
+    {
+        const Vec pivot = GunPivot(g);
+        if (std::abs(p.x - pivot.x) > 1.24 || std::abs(p.y - pivot.y) > 1.24) continue;
+        const Vec d = carriagePose(g).local(p) - pivot;
+        if (std::abs(d.x) < .45 && std::abs(d.y) < .79) floor = pivot.z > floor ? pivot.z : floor;
+    }
+    return floor;
+}
 bool Voyage::manualPath(Vec a, Vec b) const
 {
     if (crew.below) return InHold(a, b, .22);
@@ -42,13 +58,24 @@ bool Voyage::manualPath(Vec a, Vec b) const
         const double t = Clamp(d.dot(step) / (step.dot(step) + 1.e-9), 0., 1.);
         if ((d - step * t).length() < .34) return false;
     }
-    return onDeck(b);
+    // The nearest station or a pathfinding grid cell can be across a
+    // bulkhead. Check the entire approach even when the endpoints are level.
+    const int steps = 1 + int(step.length() / .075);
+    double floor = floorAt(a);
+    for (int i = 1; i <= steps; ++i)
+    {
+        const Vec p = a.flat() + step * (double(i) / steps);
+        const double next = floorAt(p);
+        if (!onDeck(p) || std::abs(next - floor) > MaxStep) return false;
+        floor = next;
+    }
+    return true;
 }
 
 void Voyage::jump(int held)
 {
-    crew.vertical = crew.below ? 1.65 : 5.04;
-    crew.landing = crew.jumpBuffer = 0;
+    crew.vertical = crew.below ? 1.65 : JumpSpeed;
+    crew.landing = crew.landSpeed = crew.jumpBuffer = 0;
     crew.airborne = true;
     if (!(held & (Up | Down | Left | Right))) crew.momentum = crew.momentum * .055;
 }
@@ -60,9 +87,12 @@ void Voyage::moveFreely(int held, Vec viewForward)
     const double span = ray.length();
     const Vec forward = span > 1.e-6 ? Vec{ray.dot(bow) / span, ray.dot(bow.left()) / span} : Vec{1., 0.};
     const Vec direction = intent(held, forward);
-    const double pace = c.scoped ? 1.65 : (3.25 + 3.35 * c.sprint) * footing();
+    const double stairs = Ease(.22, .85, c.stair);
+    const double pace = c.scoped ? 1.65 : (3.25 + 3.35 * c.sprint) * footing() * (1. - .30 * stairs);
     const bool requested = direction.dot(direction) > .1;
-    const double response = c.airborne ? (requested ? .136 : .034) : (requested ? .61 : .36);
+    const double reversing = Ease(.0, 4., -direction.dot(c.momentum));
+    const double response =
+        c.airborne ? (requested ? .092 : .021) : (requested ? .60 - .39 * reversing : .32);
     c.momentum = c.momentum + (direction * pace - c.momentum) * response;
     if (!requested && c.momentum.length() < .012) c.momentum = {};
     const Vec prev = c.foot;
@@ -95,6 +125,47 @@ void Voyage::moveFreely(int held, Vec viewForward)
         aroundPost(p, c.momentum, {-1.08, 0}, .405);
         aroundPost(p, c.momentum, {5.56, 0}, .365);
         aroundPost(p, c.momentum, {-7.75, 0}, .352);
+        // Resolve the horizontal contact BEFORE setting foot height. Probe a
+        // boot width ahead for ledges, not for the continuous stair slope.
+        // A jump clears a lip only once the soles are actually above it.
+        const double limit = prev.z + (c.airborne ? .002 : MaxStep);
+        auto clear = [&](Vec at) {
+            if (!onDeck(at)) return true;
+            const double base = floorAt(at);
+            if (base > limit) return false;
+            auto lip = [&](Vec probe) {
+                if (!onDeck(probe)) return false;
+                const double top = floorAt(probe);
+                return top > limit && top - base > MaxStep;
+            };
+            if (std::abs(at.x - prev.x) > .00001 && lip(at + Vec{at.x > prev.x ? .178 : -.178, 0}))
+                return false;
+            if (std::abs(at.y - prev.y) > .00001 && lip(at + Vec{0, at.y > prev.y ? .142 : -.142}))
+                return false;
+            return true;
+        };
+        if (!clear(p))
+        {
+            // Preserve tangential momentum so an oblique approach slides
+            // along the wall and onto either set of stairs.
+            const Vec along{p.x, prev.y}, across{prev.x, p.y};
+            const bool canX = clear(along), canY = clear(across);
+            if (canX && (!canY || std::abs(c.momentum.x) > std::abs(c.momentum.y)))
+            {
+                p = along;
+                c.momentum.y = 0.;
+            }
+            else if (canY)
+            {
+                p = across;
+                c.momentum.x = 0.;
+            }
+            else
+            {
+                p = prev.flat();
+                c.momentum = {};
+            }
+        }
         if (!onDeck(p))
         {
             leaveShip(p);
@@ -106,24 +177,11 @@ void Voyage::moveFreely(int held, Vec viewForward)
         c.facing = std::atan2(forward.y, forward.x);
         c.aimPitch = Clamp(std::atan2(viewForward.z, span), -.85, .68);
     }
-    // The path planner keeps clear of the equipment. A player can step
-    // across the gun carriages, cross either stair edge and jump over a gun.
-    double floor = floorAt(p);
-    if (!c.below)
-    {
-        for (int g = 0; g < 6; g++)
-        {
-            const Vec d = carriagePose(g).local(p);
-            const Vec axis = GunPivot(g);
-            const double along = std::abs(d.y - axis.y);
-            const double across = std::abs(d.x - axis.x);
-            if (along < .91 && across < .56) floor += .89 * Ease(.56, .32, across) * Ease(.91, .50, along);
-        }
-    }
+    const double floor = floorAt(p);
     c.foot = {p.x, p.y, floor};
-    if (c.airborne || prev.z - floor > .34)
+    if (c.airborne || prev.z - floor > MaxStep)
     {
-        constexpr double fall = 12.;
+        constexpr double fall = Gravity;
         c.airborne = true;
         const double height = prev.z + Dt * (c.vertical - .5 * fall * Dt);
         c.vertical -= fall * Dt;
@@ -131,14 +189,15 @@ void Voyage::moveFreely(int held, Vec viewForward)
             c.foot.z = height;
         else
         {
-            c.landing = Clamp(-c.vertical / 4.4, .18, 1.);
+            c.landSpeed = Clamp(-c.vertical * 8.5, 4., 46.);
             c.airborne = false;
             c.vertical = 0.;
             if (c.jumpBuffer > 0.) jump(held);
         }
     }
     // Keep head and boots continuous at steps without adding lag to input.
-    if (!c.airborne && floor > prev.z + .03) c.stepLift = Clamp(c.stepLift + prev.z - floor, -1.6, 0.);
+    if (!c.airborne && std::abs(floor - prev.z) > .12 && std::abs(floor - prev.z) <= MaxStep)
+        c.stepLift = Clamp(c.stepLift + prev.z - floor, -.24, .24);
 }
 void Voyage::leaveShip(Vec step)
 {
@@ -256,7 +315,7 @@ void Voyage::board()
     r.velocity = {};
     r.ready = false;
     r.request = r.pull = 0.;
-    crew.landing = .89;
+    crew.landSpeed = 34.;
     crew.foot = r.landing;
     crew.momentum = {};
     crew.airborne = false;
@@ -298,7 +357,7 @@ void Voyage::moveOutside(int held, Vec viewForward)
     {
         const Vec target = direction * (3.25 + 3.35 * crew.sprint);
         r.velocity = r.velocity + (target - r.velocity.flat()) * (crew.airborne ? .10 : .33);
-        crew.vertical -= 12. * Dt;
+        crew.vertical -= Gravity * Dt;
         r.velocity.z = crew.vertical;
     }
     else
@@ -343,7 +402,7 @@ void Voyage::moveOutside(int held, Vec viewForward)
         }
         if (r.position.z <= land || (!crew.airborne && r.position.z < land + .37))
         {
-            if (crew.airborne) crew.landing = .78;
+            if (crew.airborne) crew.landSpeed = Clamp(-crew.vertical * 8.5, 4., 46.);
             crew.vertical = r.velocity.z = 0.;
             crew.airborne = false;
             r.position.z = land;

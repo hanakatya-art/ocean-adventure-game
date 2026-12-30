@@ -12,6 +12,7 @@ static_assert((OuterSector + .5) * SectorWidth == SeaLimit);
 constexpr int ShotCount = 12, ParticleCount = 256, AimCount = 48, StationCount = 9;
 constexpr double UseRadius = .60, TraverseLimit = 55. * Rad, TraverseRate = 6. * Rad,
                  ElevationRate = 10. * Rad;
+constexpr double MaxStep = .265, JumpSpeed = 4.38;
 constexpr double Gravity = 9.81, BallSpeed = 38., SwingSeconds = .57, PistolSeconds = 2.4,
                  RepairSeconds = 4.2;
 struct Vec
@@ -207,6 +208,7 @@ struct Sailor
     double facing = -2.64, gait = 0, moving = 0, work = 0, timer = 0, pushPhase = 0, effort = 0;
     double sprint = 0, vertical = 0, landing = 0, swing = 0, powder = 0, aimPitch = 0;
     bool airborne = false, bladeHit = false, scoped = false, below = false;
+    double landSpeed = 0, stair = 0;
     double climb = 0, airBlend = 0, turnLean = 0, stepLift = 0, jumpBuffer = 0, actionBlend = 0;
     Tool tool = EmptyHands;
     int manned = Walk, destination = Walk, patch = -1;
@@ -314,7 +316,7 @@ class Voyage
     bool inside() const;
     bool outside() const { return line.state != Aboard; }
     Vec ropeAt(double t) const;
-    double floorAt(Vec p) const { return crew.below ? HoldDeck : Deck(p.x, p.y); }
+    double floorAt(Vec p) const;
     double hatchOpen() const;
     double footing() const;
     Pose repairMount(int zone) const;

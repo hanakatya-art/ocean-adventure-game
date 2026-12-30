@@ -72,8 +72,76 @@ void crewTest()
     assert(v.crew.tool == EmptyHands);
     std::puts("Sprint, jump, target, cutlass, flintlock, spyglass OK");
 }
-// Keep the deck controls independent of the ship heading, camera pitch and
-// distance from the world origin when the older artwork is brought back.
+// Walk against both high bulkheads, exit from above and take the real stair lanes.
+void deckSteps()
+{
+    auto start = [](double x, double y) {
+        Voyage v = fresh();
+        v.crew.foot = {x, y, Deck(x, y)};
+        v.wind = {0, 0, 0, 0};
+        return v;
+    };
+    for (int sign : {-1, 1})
+    {
+        const Vec along{double(sign), 0};
+        const double x = sign < 0 ? -5.60 : 7.62;
+        const double lane = sign < 0 ? -.92 : -.96;
+        auto v = start(x - sign * .55, lane);
+        wait(v, 24, Up | Run, along);
+        assert(sign * (v.crew.foot.x - x) < -.10 && v.crew.foot.z < 2.48);
+        const double atWall = v.crew.foot.x;
+        wait(v, 10, Up | Run, along);
+        assert(std::abs(v.crew.foot.x - atWall) < .01);
+        if (sign < 0)
+        {
+            v.advance(FixedDt, Up, Act, Walk, along);
+            wait(v, 62, Up, along);
+            assert(v.crew.foot.x > x && !v.crew.airborne);
+        }
+        // A drop over the edge must take time, even if the previous frame was grounded.
+        v = start(x + sign * .15, lane);
+        wait(v, 6, Up, along * (-1.));
+        assert(v.crew.airborne && v.crew.vertical < 0 && v.crew.foot.z > Deck(x, lane) - .16);
+        wait(v, 50);
+        assert(!v.crew.airborne && v.crew.foot.z == Deck(v.crew.foot.x, v.crew.foot.y));
+        for (double side : {-1., 1.})
+        {
+            double y = sign < 0 ? 2. * side : .12 * side;
+            v = start(sign < 0 ? -3.62 : 6.68, y);
+            for (int i = 0; i < (sign < 0 ? 54 : 27); ++i)
+            {
+                auto z = v.crew.foot.z;
+                wait(v, 1, Up, along);
+                assert(!v.crew.airborne && std::abs(v.crew.foot.z - z) < .14);
+            }
+            assert(sign * (v.crew.foot.x - x) > .04 && v.crew.foot.z > 2.99);
+        }
+    }
+    // An intentional jump may clear the lower bow, but not a tall wall.
+    auto bow = start(6.48, .97);
+    bow.advance(FixedDt, Up, Act, Walk, {1, 0});
+    wait(bow, 55, Up, {1, 0});
+    assert(bow.crew.foot.x > 7.65 && !bow.crew.airborne);
+    auto cart = start(-1.72, -2.18);
+    wait(cart, 16, Up, {-1, 0});
+    assert(cart.crew.foot.x > -2.35 && cart.crew.foot.z < 2.2);
+    auto v = start(-5.21, 1.36);
+    wait(v, 16, Up, {0, 1});
+    assert(v.crew.foot.y < 1.51 && v.crew.foot.z < 2.35);
+    // Shortcuts must approach via the stairs too, including the first segment.
+    for (int place : {Capstan, Wheel, Capstan})
+    {
+        v.advance(0, 0, 0, place);
+        for (int n = 0; n < 610 && v.crew.manned != place; ++n)
+        {
+            const double before = v.crew.foot.z;
+            wait(v, 1);
+            assert(std::abs(v.crew.foot.z - before) < .27);
+        }
+        assert(v.crew.manned == place);
+    }
+    std::puts("Quarterdeck, forecastle, both stairways, ledges, gravity and station paths OK");
+}
 void rescueTest()
 {
     for (int sign : {-1, 1})
@@ -519,6 +587,7 @@ int main(int argc, char **)
     assert(loaded || argc > 1);
     crewTest();
     controls();
+    deckSteps();
     rescueTest();
     repairs();
     sailing();
