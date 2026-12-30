@@ -209,7 +209,7 @@ void DeckRig::deckhand(const Voyage &v)
     double stride = c.moving * (1. - c.airBlend), run = c.sprint * stride;
     double swing = std::sin(c.gait) * stride, pulse = std::sin(t * 2.45);
     double jump = c.airBlend * (.54 + .46 * Ease(5., .1, std::abs(c.vertical)));
-    const double slash = c.swing > 0. ? .302 * (v.handTool().yaw + .105) : 0.;
+    const double slash = c.swing > 0. ? .302 * (v.handTool().yaw - c.guardYaw()) : 0.;
     const double strike = Ease(.10, .48, c.cutPhase()) * (1. - Ease(.52, .94, c.cutPhase()));
     const double recoil = c.tool == Flintlock ? c.pistolKick : 0.;
     int station = c.manned;

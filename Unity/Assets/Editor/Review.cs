@@ -57,7 +57,7 @@ namespace Windward.Editor
                         helm.Weather = weather;
                         helm.Minutes = minutes;
                         helm.Sky = name == "typhoon" ? 3 : name == "snow" ? 2 : name == "storm" ? 1 : 0;
-                        helm.Menu = name == "map" ? "map" : null;
+                        helm.Menu = name == "map" ? "map" : name == "pause" ? "pause" : null;
                         hud.Layout(width, height);
                         Canvas.ForceUpdateCanvases();
                         // Unity excludes UI canvases from Preview cameras. Use
@@ -92,6 +92,7 @@ namespace Windward.Editor
                 Advance(.3);
                 Shot("deck");
                 Shot("map");
+                Shot("pause");
                 Shot("ship", 840, 2);
                 Shot("sunset", 1060, 8);
                 Shot("island", 840, 4);

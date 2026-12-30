@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Windward
 {
-    // Original one-shot Foley. Only synthesized if the sailor enables sound.
+    // Original one-shot Foley for the desktop player.
     // The plugin reports monotonic event counters so a slow frame cannot repeat a hit.
     sealed class SeaSounds : IDisposable
     {

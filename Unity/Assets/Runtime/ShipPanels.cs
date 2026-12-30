@@ -74,15 +74,18 @@ namespace Windward
         void Pause()
         {
             art.Round(0, 0, width, height, 0, new Color(.01f, .033f, .045f, .52f));
-            float top = height * .5f - 180;
-            Panel(middle - 212, top, 424, 360, 23);
+            float top = height * .5f - 231;
+            Panel(middle - 212, top, 424, 462, 23);
             art.Icon(12, middle, top + 48, 1.82f, Sand);
-            Centre("잠시 멈춤", middle - 180, top + 78, 360, 46, 26, Ivory);
-            Button(middle - 176, top + 145, 352, 50, helm.Reflections ? "수면 반사    켜짐" : "수면 반사    꺼짐",
+            Centre("보리의 항해  ·  1.0 알파", middle - 180, top + 76, 360, 44, 25, Ivory);
+            Button(middle - 176, top + 134, 352, 50, helm.Reflections ? "수면 반사    켜짐" : "수면 반사    꺼짐",
                    ToggleMirror);
-            Button(middle - 176, top + 206, 352, 50, helm.Audio ? "F2   효과음    켜짐" : "F2   효과음    꺼짐",
+            Button(middle - 176, top + 195, 352, 50, helm.Audio ? "F2   효과음    켜짐" : "F2   효과음    꺼짐",
                    (int)KeyCode.F2);
-            Button(middle - 176, top + 267, 352, 52, "항해 계속하기", Resume, true);
+            Button(middle - 176, top + 256, 352, 50, Screen.fullScreen ? "F11   창 모드" : "F11   전체 화면",
+                   (int)KeyCode.F11);
+            Button(middle - 176, top + 317, 352, 50, "게임 종료", QuitGame);
+            Button(middle - 176, top + 378, 352, 52, "항해 계속하기", Resume, true);
         }
 
         void Sinking()

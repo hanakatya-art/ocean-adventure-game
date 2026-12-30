@@ -218,6 +218,9 @@ struct Sailor
     double pistolKick = 0, pistolRate = 0;
     int cut = 0;
     bool nextCut = false;
+    // Lower guard opens to Bori's right so the point clears the brim.
+    double openGuard() const { return Ease(-.15, -.48, aimPitch); }
+    double guardYaw() const { return -.19 - .49 * openGuard(); }
     double cutDuration() const { return cut == 1 ? .55 : cut == 2 ? .71 : SwingSeconds; }
     double cutPhase() const { return swing > 0. ? 1. - swing / cutDuration() : 0.; }
     double climb = 0, airBlend = 0, turnLean = 0, stepLift = 0, jumpBuffer = 0, actionBlend = 0;

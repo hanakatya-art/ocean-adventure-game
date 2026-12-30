@@ -19,7 +19,7 @@ namespace Windward
         static Color32 Red => new Color32(255, 139, 103, 255);
         static Color32 Edge => new Color32(225, 211, 172, 92);
         const int SkyMenu = -1, CameraMenu = -2, Resume = -3, ToggleMirror = -4, ChartPoint = -5, ClearPoint = -6,
-                  EnterHold = -7, ViewCommand = -20, StationCommand = -50;
+                  EnterHold = -7, QuitGame = -8, ViewCommand = -20, StationCommand = -50;
         readonly Helm helm;
         readonly Camera cam;
         readonly VoyageRenderer stage;
@@ -139,6 +139,8 @@ namespace Windward
                     helm.Reflections = !helm.Reflections;
                 else if (code == EnterHold)
                     helm.Order(13);
+                else if (code == QuitGame)
+                    Application.Quit();
                 else if (code == ChartPoint)
                 {
                     Vector2 delta = p - chart.center;

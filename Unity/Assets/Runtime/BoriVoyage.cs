@@ -178,7 +178,7 @@ namespace Windward
         public Climate Weather;
         public float Minutes = 840;
         public int Sky;
-        public bool Cycle, Hidden, Audio, Reflections = true;
+        public bool Cycle, Hidden, Audio = true, Reflections = true;
         public string Menu;
         public Vector2? Mark;
         public bool Frozen => Menu == "pause" || Menu == "map";
@@ -196,7 +196,7 @@ namespace Windward
                                                 KeyCode.I,      KeyCode.C,      KeyCode.B,      KeyCode.V,
                                                 KeyCode.M,      KeyCode.N,      KeyCode.T,      KeyCode.P,
                                                 KeyCode.F2,     KeyCode.Escape, KeyCode.H,      KeyCode.Return,
-                                                KeyCode.Home };
+                                                KeyCode.Home,   KeyCode.F11 };
 
         public Helm(VoyageRenderer renderer)
         {
@@ -283,6 +283,11 @@ namespace Windward
 
         public void Command(KeyCode code)
         {
+            if (code == KeyCode.F11)
+            {
+                Screen.fullScreen = !Screen.fullScreen;
+                return;
+            }
             if (code == KeyCode.F2)
             {
                 Audio = !Audio;

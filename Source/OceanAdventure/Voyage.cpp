@@ -770,7 +770,10 @@ Pose Blade(const Sailor &c, double t)
     const double pitch = c.cut == 2 ? .20 + .71 * sweep : c.cut == 1 ? .21 - .55 * sweep : .18 - .13 * sweep;
     const double twist = c.cut == 2 ? -.76 : c.cut == 1 ? 1.14 : -1.26;
     const double sight = Clamp(c.aimPitch, -.65, .65);
-    Pose pose{{.313, -.343, .91 + .105 * sight}, -.105, .941 + .71 * sight, .12};
+    Pose pose{{.313, -.363 - .09 * c.openGuard(), .93 + .11 * sight},
+              c.guardYaw(),
+              .94 + (.64 - .21 * c.openGuard()) * sight,
+              .12};
     const Vec hand{.234 + .157 * through + .056 * sideways, -.315 + .232 * sideways,
                    .889 + .071 * through + .164 * (pitch - .18)};
     pose.p = pose.p + (hand - pose.p) * active;
