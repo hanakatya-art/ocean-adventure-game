@@ -35,10 +35,9 @@ namespace Windward
 
             mirror = SeaKit.Child("Planar water reflection", root).gameObject.AddComponent<Camera>();
             mirror.enabled = false;
-            reflection = kit.Keep(new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32)
-            {
-                name = "Reflected hull", wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear, useMipMap = false
+            reflection = kit.Keep(new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32) {
+                name = "Reflected hull", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+                useMipMap = false
             });
             water.SetTexture("_Mirror", reflection);
         }
@@ -64,20 +63,24 @@ namespace Windward
             var xy = new float[n + 1];
             for (int i = 0; i <= n; ++i)
             {
-                float u = 2f*i/n-1;
-                xy[i] = 24*u + 116*u*u*u + 5250*Mathf.Sign(u)*Mathf.Pow(Mathf.Abs(u),15);
+                float u = 2f * i / n - 1;
+                xy[i] = 24 * u + 116 * u * u * u + 5250 * Mathf.Sign(u) * Mathf.Pow(Mathf.Abs(u), 15);
             }
-            var vertices = new Vector3[(n+1)*(n+1)];
-            var order = new int[n*n*6];
+            var vertices = new Vector3[(n + 1) * (n + 1)];
+            var order = new int[n * n * 6];
             for (int j = 0; j <= n; ++j)
-            for (int i = 0; i <= n; ++i)
-            {
-                int a = j*(n+1)+i, b = a+n+1, k = (j*n+i)*6;
-                vertices[a] = new Vector3(xy[i],0,xy[j]);
-                if (i == n || j == n) continue;
-                order[k] = a; order[k+1] = b; order[k+2] = a+1;
-                order[k+3] = a+1; order[k+4] = b; order[k+5] = b+1;
-            }
+                for (int i = 0; i <= n; ++i)
+                {
+                    int a = j * (n + 1) + i, b = a + n + 1, k = (j * n + i) * 6;
+                    vertices[a] = new Vector3(xy[i], 0, xy[j]);
+                    if (i == n || j == n) continue;
+                    order[k] = a;
+                    order[k + 1] = b;
+                    order[k + 2] = a + 1;
+                    order[k + 3] = a + 1;
+                    order[k + 4] = b;
+                    order[k + 5] = b + 1;
+                }
             var mesh = new Mesh { name = "Windward swell grid", indexFormat = IndexFormat.UInt32 };
             mesh.vertices = vertices;
             mesh.triangles = order;
@@ -88,34 +91,36 @@ namespace Windward
 
         static float Smooth(float a, float b, float x)
         {
-            return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a,b,x));
+            return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, x));
         }
 
         void Illuminate(Climate weather, float minutes, bool inside)
         {
             float arc = (minutes / 720 - .5f) * Mathf.PI;
             float c = Mathf.Cos(arc), s = Mathf.Sin(arc);
-            var sun = new Vector3(-c, .9f*s, -.54f*s + .615f*c).normalized;
+            var sun = new Vector3(-c, .9f * s, -.54f * s + .615f * c).normalized;
             float day = Smooth(-.16f, .22f, sun.y);
             float time = state["time"];
             float flash = ((time + 2.2f) % 11.4f - 4.2f) * 7;
-            float lightning = weather.Rain * .54f * Mathf.Exp(-flash*flash);
-            float twilight = (1-Smooth(.032f,.295f,Mathf.Abs(sun.y))) * (1-Smooth(.1f,.86f,weather.Clouds));
+            float lightning = weather.Rain * .54f * Mathf.Exp(-flash * flash);
+            float twilight = (1 - Smooth(.032f, .295f, Mathf.Abs(sun.y))) * (1 - Smooth(.1f, .86f, weather.Clouds));
             var dir = day > .48f ? sun : -sun;
-            dir.y = Mathf.Max(.082f,dir.y);
+            dir.y = Mathf.Max(.082f, dir.y);
             dir.Normalize();
-            Color tint = Color.Lerp(new Color(1,.925f,.813f),new Color(1,.487f,.175f),twilight);
-            tint = Color.Lerp(new Color(.31f,.51f,.93f),tint,Smooth(-.126f,.048f,sun.y));
-            float intensity = Mathf.Lerp(.27f,1.26f,day) * (1-.89f*weather.Clouds)+lightning*2;
+            Color tint = Color.Lerp(new Color(1, .925f, .813f), new Color(1, .487f, .175f), twilight);
+            tint = Color.Lerp(new Color(.31f, .51f, .93f), tint, Smooth(-.126f, .048f, sun.y));
+            float intensity = Mathf.Lerp(.27f, 1.26f, day) * (1 - .89f * weather.Clouds) + lightning * 2;
             key.transform.rotation = Quaternion.LookRotation(-dir);
             key.color = tint;
             key.intensity = intensity;
-            Shader.SetGlobalVector("_SeaSun", new Vector4(sun.x,sun.y,sun.z,day));
-            Shader.SetGlobalVector("_SeaWeather", new Vector4(weather.Clouds,weather.Rain,weather.Snow,weather.Cyclone));
-            Shader.SetGlobalVector("_SeaAir", new Vector4(time,weather.Fog,lightning,weather.Waves));
-            Shader.SetGlobalVector("_SeaKey", new Vector4(dir.x,dir.y,dir.z,intensity));
-            Shader.SetGlobalVector("_SeaBeam", new Vector4(tint.r,tint.g,tint.b,twilight));
-            Shader.SetGlobalVector("_SeaCabin",new Vector4(inside ? 1:0,state["depth"],state["signal"],state["hatch"]));
+            Shader.SetGlobalVector("_SeaSun", new Vector4(sun.x, sun.y, sun.z, day));
+            Shader.SetGlobalVector("_SeaWeather",
+                                   new Vector4(weather.Clouds, weather.Rain, weather.Snow, weather.Cyclone));
+            Shader.SetGlobalVector("_SeaAir", new Vector4(time, weather.Fog, lightning, weather.Waves));
+            Shader.SetGlobalVector("_SeaKey", new Vector4(dir.x, dir.y, dir.z, intensity));
+            Shader.SetGlobalVector("_SeaBeam", new Vector4(tint.r, tint.g, tint.b, twilight));
+            Shader.SetGlobalVector("_SeaCabin",
+                                   new Vector4(inside ? 1 : 0, state["depth"], state["signal"], state["hatch"]));
         }
 
         public void Render(Camera camera, Transform boat, Transform bori, Climate weather, float minutes,
@@ -127,17 +132,18 @@ namespace Windward
             surface.position = new Vector3(Mathf.Floor(eye.x), 0, Mathf.Floor(eye.z));
             Illuminate(weather, minutes, inside);
             int ship = state.Ship, enemy = state.Enemy, island = state.Islands;
-            Shader.SetGlobalVector("_SeaHull", new Vector4(d[ship], d[ship+1], d[ship+3], state["wake"]));
+            Shader.SetGlobalVector("_SeaHull", new Vector4(d[ship], d[ship + 1], d[ship + 3], state["wake"]));
             Shader.SetGlobalMatrix("_SeaToHull", boat.worldToLocalMatrix);
-            water.SetVector("_Raid", new Vector4(d[enemy], d[enemy+1], d[enemy+3], 0));
-            water.SetVector("_Founder", new Vector4(state["sink"],state["enemySink"],0,0));
-            water.SetVector("_Swimmer", new Vector4(bori.position.x,bori.position.z,
-                state.Location == Passage.Swim ? .36f + .58f*state["moving"] : 0,0));
-            float angle = d[island+3], scale = d[island+6];
-            water.SetVector("_Region", new Vector4(d[island],d[island+1],
-                Mathf.Cos(angle)/scale,Mathf.Sin(angle)/scale));
-            water.SetVector("_WaveBase", new Vector4(d[state.Origin],d[state.Origin+1],
-                Mathf.Cos(state["spin"]),Mathf.Sin(state["spin"])));
+            water.SetVector("_Raid", new Vector4(d[enemy], d[enemy + 1], d[enemy + 3], 0));
+            water.SetVector("_Founder", new Vector4(state["sink"], state["enemySink"], 0, 0));
+            water.SetVector("_Swimmer",
+                            new Vector4(bori.position.x, bori.position.z,
+                                        state.Location == Passage.Swim ? .36f + .58f * state["moving"] : 0, 0));
+            float angle = d[island + 3], scale = d[island + 6];
+            water.SetVector("_Region", new Vector4(d[island], d[island + 1], Mathf.Cos(angle) / scale,
+                                                   Mathf.Sin(angle) / scale));
+            water.SetVector("_WaveBase", new Vector4(d[state.Origin], d[state.Origin + 1], Mathf.Cos(state["spin"]),
+                                                     Mathf.Sin(state["spin"])));
             bool reflect = reflections && !inside && eye.y > .1f && eye.y < 85;
             water.SetFloat("_Mirroring", reflect ? 1 : 0);
             if (reflect) DrawMirror(camera);
@@ -153,14 +159,14 @@ namespace Windward
             mirror.targetTexture = reflection;
             mirror.allowMSAA = false;
             mirror.useOcclusionCulling = false;
-            Matrix4x4 reflect = Matrix4x4.Scale(new Vector3(1,-1,1));
+            Matrix4x4 reflect = Matrix4x4.Scale(new Vector3(1, -1, 1));
             mirror.transform.position = reflect.MultiplyPoint(camera.transform.position);
             mirror.worldToCameraMatrix = camera.worldToCameraMatrix * reflect;
-            Vector3 origin = mirror.worldToCameraMatrix.MultiplyPoint(new Vector3(0,-.12f,0));
+            Vector3 origin = mirror.worldToCameraMatrix.MultiplyPoint(new Vector3(0, -.12f, 0));
             Vector3 up = mirror.worldToCameraMatrix.MultiplyVector(Vector3.up);
-            Vector4 plane = new Vector4(up.x,up.y,up.z,-Vector3.Dot(up,origin));
+            Vector4 plane = new Vector4(up.x, up.y, up.z, -Vector3.Dot(up, origin));
             mirror.projectionMatrix = camera.CalculateObliqueMatrix(plane);
-            Matrix4x4 proj = GL.GetGPUProjectionMatrix(mirror.projectionMatrix,true);
+            Matrix4x4 proj = GL.GetGPUProjectionMatrix(mirror.projectionMatrix, true);
             water.SetMatrix("_MirrorVP", proj * mirror.worldToCameraMatrix);
             bool invert = GL.invertCulling;
             try

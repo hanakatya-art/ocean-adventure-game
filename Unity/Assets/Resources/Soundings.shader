@@ -95,7 +95,7 @@ Shader "Windward/Soundings"
                 float nv = saturate(dot(N,V));
                 float fresnel = .023+.977*pow(1.-nv,5.);
                 float3 reflectSky = seaSky(float3(R.x,abs(R.y),R.z));
-                float3 specular = reflectSky * (.74-.25*_SeaWeather.x);
+                float3 specular = reflectSky * (.66-.23*_SeaWeather.x);
                 float day = _SeaSun.w;
                 float gold = _SeaBeam.w;
                 float light = saturate(dot(R,_SeaKey.xyz));
@@ -122,7 +122,7 @@ Shader "Windward/Soundings"
                 float feather = smoothstep(.0,.065,min(min(ref.x,1-ref.x),min(ref.y,1-ref.y)));
                 float opacity = _Mirroring*feather*mirror.a*smoothstep(.1,1.,i.mirror.w);
                 specular = lerp(specular,mirror.rgb,.92*opacity);
-                float3 water = lerp(scatter*(1-contact*.53),specular,saturate(fresnel+.115+.135*opacity));
+                float3 water = lerp(scatter*(1-contact*.53),specular,saturate(fresnel+.078+.135*opacity));
                 water += sparkle * _SeaBeam.rgb * (.35+gold*.66)*_SeaKey.w*(1-opacity);
                 float aft = 9.-hull.x;
                 float band = abs(abs(hull.y)-(.25+.287*aft+1.62*(b.b-.5)+.66*(a.b-.5)));

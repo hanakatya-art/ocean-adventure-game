@@ -473,6 +473,12 @@ void DeckRig::lifesaving(const Voyage &v)
             line.y = side * .079;
             hand = hand + (line - hand) * grip;
         }
+        if (!climbing)
+        {
+            const Vec shoulder = limbs[0].global({0, side * .315, .877});
+            const Vec reachToPalm = hand - shoulder;
+            hand = shoulder + reachToPalm.unit() * Clamp(reachToPalm.length(), .0, .415);
+        }
         Grip(limbs[8 + i], limbs[2 + i], limbs[0], side, hand, Clamp(grip + swim, .0, 1.));
         const double kick = swim * (-.77 - .26 * weight + .33 * side * std::sin(phase * 2.)) +
                             grip * (.19 + .51 * alternating);
@@ -538,7 +544,12 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
         Vec delta = (Forward(yaw) * (-std::cos(tilt)) + Vec{0, 0, std::sin(tilt)}) * boom;
         if (r.state == Climbing)
         {
-            delta = b.vector(r.outward * 2.81 + r.outward.left() * 3.86 + Vec{0, 0, .83}) * zoom;
+            // At the waist a side-on view reveals each hand finding the rope.
+            // Pull farther out where the bow and stern curve away.
+            const double end = Ease(6., 10., std::abs(r.cleat.x));
+            delta = b.vector(r.outward * (1.34 + 1.64 * end) + r.outward.left() * (4.14 - .68 * end) +
+                             Vec{0, 0, .83}) *
+                    zoom;
             focus = focus + b.vector(r.outward * (-.21));
         }
         Vec eye = focus + delta;

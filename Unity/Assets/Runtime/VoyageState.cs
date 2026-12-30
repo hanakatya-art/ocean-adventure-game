@@ -10,12 +10,35 @@ namespace Windward
     [Flags]
     public enum Keys
     {
-        None = 0, Forward = 1, Back = 2, Left = 4, Right = 8, Action = 16, Use = 32, Repair = 64,
-        Run = 128, Release = 256, Restart = 512, Sword = 1024, Pistol = 2048, Glass = 4096,
-        Attack = 8192, AutoTrim = 16384, Mast = 32768, Reef = 65536, Tack = 131072
+        None = 0,
+        Forward = 1,
+        Back = 2,
+        Left = 4,
+        Right = 8,
+        Action = 16,
+        Use = 32,
+        Repair = 64,
+        Run = 128,
+        Release = 256,
+        Restart = 512,
+        Sword = 1024,
+        Pistol = 2048,
+        Glass = 4096,
+        Attack = 8192,
+        AutoTrim = 16384,
+        Mast = 32768,
+        Reef = 65536,
+        Tack = 131072
     }
 
-    public enum Passage { Deck, Jump, Swim, Climb, Land }
+    public enum Passage
+    {
+        Deck,
+        Jump,
+        Swim,
+        Climb,
+        Land
+    }
 
     public struct Climate
     {
@@ -57,22 +80,31 @@ namespace Windward
     {
         const string Library = "BoriSea";
         const CallingConvention Cdecl = CallingConvention.Cdecl;
-        [DllImport(Library, CallingConvention = Cdecl)] static extern IntPtr chartPtr();
-        [DllImport(Library, CallingConvention = Cdecl)] static extern void start();
-        [DllImport(Library, CallingConvention = Cdecl)] static extern void restoreLog(int chapter);
-        [DllImport(Library, CallingConvention = Cdecl)] static extern IntPtr label(int i);
-        [DllImport(Library, CallingConvention = Cdecl)] static extern IntPtr part(int i);
-        [DllImport(Library, CallingConvention = Cdecl)] static extern IntPtr buffer();
-        [DllImport(Library, CallingConvention = Cdecl)] static extern IntPtr atlas();
-        [DllImport(Library, CallingConvention = Cdecl)] static extern IntPtr clothPtr();
-        [DllImport(Library, CallingConvention = Cdecl)] static extern int clothSize();
-        [DllImport(Library, CallingConvention = Cdecl)] static extern void deform(int yard, int count);
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern IntPtr chartPtr();
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern void start();
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern void restoreLog(int chapter);
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern IntPtr label(int i);
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern IntPtr part(int i);
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern IntPtr buffer();
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern IntPtr atlas();
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern IntPtr clothPtr();
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern int clothSize();
+        [DllImport(Library, CallingConvention = Cdecl)]
+        static extern void deform(int yard, int count);
         [DllImport(Library, CallingConvention = Cdecl)]
         static extern int frame(int mode, double pan, double tilt, double zoom);
         [DllImport(Library, CallingConvention = Cdecl)]
-        static extern void advance(double dt, int held, int taps, int goal,
-            double x, double y, double z, double ex, double ey, double ez,
-            double waves, double wind, double cyclone, double current);
+        static extern void advance(double dt, int held, int taps, int goal, double x, double y, double z, double ex,
+                                   double ey, double ez, double waves, double wind, double cyclone, double current);
 
         readonly Dictionary<string, int> fields = new Dictionary<string, int>(StringComparer.Ordinal);
         readonly IntPtr values, cloth;
@@ -123,7 +155,8 @@ namespace Windward
             }
             Marshal.Copy(values, Data, 0, fields.Count);
             Names = new string[Number("limbCount") + Number("gearCount") + Number("raiderCount")];
-            for (int i = 0; i < Names.Length; ++i) Names[i] = Marshal.PtrToStringAnsi(part(i));
+            for (int i = 0; i < Names.Length; ++i)
+                Names[i] = Marshal.PtrToStringAnsi(part(i));
             Ship = fields.Count;
             Enemy = Ship + 9;
             Body = Enemy + 9;
@@ -162,11 +195,11 @@ namespace Windward
                 throw new InvalidDataException("선박 부품과 동작 데이터가 맞지 않습니다.");
         }
 
-        public void Step(double seconds, Keys held, Keys taps, int goal,
-            double x, double y, double z, double ex, double ey, double ez, Climate weather, Orbit view)
+        public void Step(double seconds, Keys held, Keys taps, int goal, double x, double y, double z, double ex,
+                         double ey, double ez, Climate weather, Orbit view)
         {
-            advance(seconds, (int)held, (int)taps, goal, x, y, z, ex, ey, ez,
-                weather.Waves, weather.Wind, weather.Cyclone, weather.Current);
+            advance(seconds, (int)held, (int)taps, goal, x, y, z, ex, ey, ez, weather.Waves, weather.Wind,
+                    weather.Cyclone, weather.Current);
             Read(view);
         }
 

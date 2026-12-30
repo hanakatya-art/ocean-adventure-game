@@ -20,8 +20,10 @@ static class UnityMotion
     }
     static void Main(string[] args)
     {
-        using (var file = File.OpenRead(args.Length > 0 ? args[0] : "Unity/Assets/StreamingAssets/FirstSea.bytes"))
-        using (var reader = new BinaryReader(file))
+        using (var file = File.OpenRead(
+                   args.Length > 0
+                       ? args[0]
+                       : "Unity/Assets/StreamingAssets/FirstSea.bytes")) using (var reader = new BinaryReader(file))
         {
             s = new VoyageState(reader);
             weather = new Climate(reader);
@@ -33,27 +35,33 @@ static class UnityMotion
         Tick(.5);
         Tick(.5);
         Expect(s.Location == Passage.Swim && s.Number("nearby") == -1, "swimming");
-        for (int i = 0; i < 72 && !s.Is("ropeReady"); i++) Tick(.1, Keys.Back);
+        for (int i = 0; i < 72 && !s.Is("ropeReady"); i++)
+            Tick(.1, Keys.Back);
         Expect(s.Is("ropeReady") && s["paid"] >= .99f, "line deployed");
         Tick(.2, Keys.None, Keys.Use);
         Expect(s.Location == Passage.Climb && s["boarding"] > 0, "grab");
-        for (int i = 0; i < 8; i++) Tick(.5);
+        for (int i = 0; i < 8; i++)
+            Tick(.5);
         Expect(s.Location == Passage.Deck && s["paid"] == 0, "board");
         s.Reset(0);
         Tick(.1, Keys.None, Keys.None, 1);
-        for (int i = 0; i < 12 && s.Station != 1; i++) Tick(.3);
+        for (int i = 0; i < 12 && s.Station != 1; i++)
+            Tick(.3);
         Expect(s.Station == 1, "sheets");
         Tick(.5, Keys.None, Keys.Action);
-        for (int i = 0; i < 4; i++) Tick(.5);
+        for (int i = 0; i < 4; i++)
+            Tick(.5);
         Expect(s["canvas"] == 1, "set sail");
         Tick(.5, Keys.None, Keys.Action);
-        for (int i = 0; i < 5; i++) Tick(.5);
+        for (int i = 0; i < 5; i++)
+            Tick(.5);
         Expect(s["canvas"] == 0, "furl sail");
         var source = new float[3 * 4097];
         var target = new float[source.Length];
         source[1] = source[source.Length - 2] = 12;
         s.Shape(0, source, target);
         Expect(target[1] == target[target.Length - 2] && source[1] == 12 && target[1] != 12, "cloth chunks");
-        Console.WriteLine("C# and desktop plugin: {0} rig nodes, jumping, swimming, rope, recovery and furling OK", s.Names.Length);
+        Console.WriteLine("C# and desktop plugin: {0} rig nodes, jumping, swimming, rope, recovery and furling OK",
+                          s.Names.Length);
     }
 }

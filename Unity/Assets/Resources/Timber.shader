@@ -87,7 +87,7 @@ Shader "Windward/Timber"
                 float rough = clamp(_Surface.x*mask.g*(1.-.56*wet),.14,.97);
                 float3 sun = _SeaBeam.rgb * _SeaKey.w * shadow;
                 float3 diffuse = sun*(max(nl,0)+_Canvas*saturate(-nl)*.54);
-                float3 hemi = lerp(float3(.226,.174,.156),float3(.447,.611,.793),.5+.48*N.y);
+                float3 hemi = lerp(float3(.226,.174,.156),float3(.423,.577,.758),.5+.48*N.y);
                 hemi *= lerp(.20,.93,_SeaSun.w)*(1-.35*_SeaWeather.x);
                 hemi += lerp(float3(.05,.072,.11),float3(.112,.097,.075),_SeaSun.w)*nv;
                 float3 albedo = (hemi + diffuse) * tint * mask.r * (1-.73*metal);

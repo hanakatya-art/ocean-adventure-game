@@ -1,7 +1,7 @@
 """Bori's running lifeline. Local +Z follows the paid-out rope, in metres."""
 
 import numpy as np
-from geometry import Model, TAU
+from geometry import TAU, Model
 
 
 def rescue():

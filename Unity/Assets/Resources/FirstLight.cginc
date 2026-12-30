@@ -33,7 +33,7 @@ float3 seaFilm(float3 x)
 float3 seaHorizon(float3 ray)
 {
     float toward = pow(saturate(dot(ray, _SeaSun.xyz)), 4);
-    float3 horizon = lerp(float3(.013,.036,.075), float3(.65,.855,1.04), _SeaSun.w);
+    float3 horizon = lerp(float3(.013,.036,.075), float3(.609,.809,1.02), _SeaSun.w);
     float3 dusk = lerp(float3(.55,.245,.19), float3(2.1,.85,.26), toward);
     return lerp(lerp(horizon, dusk, _SeaBeam.w),
         lerp(float3(.021,.031,.053), float3(.31,.387,.437), _SeaSun.w),

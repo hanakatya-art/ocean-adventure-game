@@ -32,7 +32,7 @@ namespace Windward
         {
             Camera = camera;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(.64f,.8f,.91f);
+            camera.backgroundColor = new Color(.64f, .8f, .91f);
             camera.allowHDR = false;
             camera.allowMSAA = true;
             camera.farClipPlane = 6400;
@@ -61,12 +61,13 @@ namespace Windward
                     t.SetParent(islands, false);
                     t.localPosition = pair.Value;
                 }
-                foreach (var old in new [] { "Deckboards", "Fittings", "Rigging" })
+                foreach (var old in new[] { "Deckboards", "Fittings", "Rigging" })
                     Boat.Find(old).gameObject.SetActive(false);
                 int limbs = State.Number("limbCount"), gear = State.Number("gearCount");
                 var bodyParts = new HashSet<string>();
-                for (int i = 0; i < limbs; ++i) bodyParts.Add(State.Names[i]);
-                foreach (string name in new [] { "Equipment", "Refit", "Angler", "Rescue" })
+                for (int i = 0; i < limbs; ++i)
+                    bodyParts.Add(State.Names[i]);
+                foreach (string name in new[] { "Equipment", "Refit", "Angler", "Rescue" })
                 {
                     Transform model = kit.Models[name];
                     while (model.childCount > 0)
@@ -89,12 +90,12 @@ namespace Windward
                     parts[i] = found;
                 }
                 for (int k = 0; k < 2; ++k)
-                for (int j = 0; j < 10; ++j)
-                {
-                    Transform ship = k == 0 ? Boat : enemy;
-                    skin[k,j] = ship.Find("Skin" + j);
-                    wreck[k,j] = ship.Find("Wreck" + j);
-                }
+                    for (int j = 0; j < 10; ++j)
+                    {
+                        Transform ship = k == 0 ? Boat : enemy;
+                        skin[k, j] = ship.Find("Skin" + j);
+                        wreck[k, j] = ship.Find("Wreck" + j);
+                    }
                 sea = new Seascape(kit, Root);
                 effects = new VoyageEffects(kit, Root, Boat, hold);
             }
@@ -112,7 +113,7 @@ namespace Windward
             kit?.Dispose();
         }
 
-        public static Vector3 Point(float[] p, int i) => new Vector3(p[i], p[i+2], p[i+1]);
+        public static Vector3 Point(float[] p, int i) => new Vector3(p[i], p[i + 2], p[i + 1]);
 
         static void Set(Transform t, bool on)
         {
@@ -121,15 +122,15 @@ namespace Windward
 
         static void Apply(Transform t, float[] p, int i)
         {
-            bool active = p[i+6] > 0;
+            bool active = p[i + 6] > 0;
             Set(t, active);
             if (!active) return;
             const float deg = Mathf.Rad2Deg;
-            Quaternion rotation = Quaternion.AngleAxis(-p[i+3]*deg, Vector3.up) *
-                                  Quaternion.AngleAxis(p[i+4]*deg, Vector3.forward) *
-                                  Quaternion.AngleAxis(-p[i+5]*deg, Vector3.right);
+            Quaternion rotation = Quaternion.AngleAxis(-p[i + 3] * deg, Vector3.up) *
+                                  Quaternion.AngleAxis(p[i + 4] * deg, Vector3.forward) *
+                                  Quaternion.AngleAxis(-p[i + 5] * deg, Vector3.right);
             t.SetLocalPositionAndRotation(Point(p, i), rotation);
-            t.localScale = Point(p, i+6);
+            t.localScale = Point(p, i + 6);
         }
 
         void Damage(int k, int holes)
@@ -137,8 +138,8 @@ namespace Windward
             for (int j = 0; j < 10; ++j)
             {
                 bool broken = (holes & (1 << j)) != 0;
-                Set(skin[k,j], !broken);
-                Set(wreck[k,j], broken);
+                Set(skin[k, j], !broken);
+                Set(wreck[k, j], broken);
             }
         }
 
@@ -149,8 +150,8 @@ namespace Windward
             bool close = mode == 0 && !s.Is("lost");
             bool inside = close && s.Is("inside");
             bool precise = close && (s.Number("tool") == 2 || s.Is("scoped") || inside || s.Station == 10);
-            int cut = mode + (inside ? 16 : 0) + (s.Is("firstPerson") ? 32 : 0) +
-                      (s.Is("scoped") ? 64 : 0) + (s.Is("lost") ? 128 : 0);
+            int cut = mode + (inside ? 16 : 0) + (s.Is("firstPerson") ? 32 : 0) + (s.Is("scoped") ? 64 : 0) +
+                      (s.Is("lost") ? 128 : 0);
             Vector3 eye = Point(d, s.Eye);
             Vector3 target = Point(d, s.Focus);
             float aspect = Mathf.Max(1, s["minAspect"] / Camera.aspect);
@@ -158,14 +159,15 @@ namespace Windward
             float limit = Mathf.Min(1.11f, tangent);
             Camera.fieldOfView = Mathf.Atan(limit) * 2 * Mathf.Rad2Deg;
             Camera.nearClipPlane = inside ? .052f : close ? .092f : .16f;
-            if (!precise) eye = target + (eye-target) * (tangent / limit);
+            if (!precise) eye = target + (eye - target) * (tangent / limit);
             float weight = instant || precise || cut != previousCamera || s["time"] < previousTime
-                ? 1 : 1 - Mathf.Exp(-dt * (close ? 17 : 10));
+                               ? 1
+                               : 1 - Mathf.Exp(-dt * (close ? 17 : 10));
             var cam = Camera.transform;
             eye = Vector3.Lerp(cam.position, eye, weight);
             if (!precise && s.Location == Passage.Deck) eye.y = Mathf.Max(1.75f, eye.y);
             focus = Vector3.Lerp(focus, target, weight);
-            cam.SetPositionAndRotation(eye, Quaternion.LookRotation(focus-eye, Vector3.up));
+            cam.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye, Vector3.up));
             previousCamera = cut;
             previousTime = s["time"];
         }
@@ -181,7 +183,8 @@ namespace Windward
             Apply(islands, d, s.Islands);
             Apply(gate, d, s.Gate);
             Apply(bell, d, s.Bell);
-            for (int i = 0; i < parts.Length; ++i) Apply(parts[i], d, s.Part(i));
+            for (int i = 0; i < parts.Length; ++i)
+                Apply(parts[i], d, s.Part(i));
             Damage(0, s.Number("holes"));
             Damage(1, s.Number("enemyHoles"));
             bool inside = view.Mode == 0 && s.Is("inside");

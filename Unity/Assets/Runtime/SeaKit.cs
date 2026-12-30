@@ -28,7 +28,8 @@ namespace Windward
             return t;
         }
 
-        public T Keep<T>(T resource) where T : UnityEngine.Object
+        public T Keep<T>(T resource)
+            where T : UnityEngine.Object
         {
             resource.hideFlags = HideFlags.DontSave;
             resources.Add(resource);
@@ -45,13 +46,16 @@ namespace Windward
         public static void Release(UnityEngine.Object obj)
         {
             if (obj == null) return;
-            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
-            else UnityEngine.Object.DestroyImmediate(obj);
+            if (Application.isPlaying)
+                UnityEngine.Object.Destroy(obj);
+            else
+                UnityEngine.Object.DestroyImmediate(obj);
         }
 
         public void Dispose()
         {
-            for (int i = resources.Count - 1; i >= 0; --i) Release(resources[i]);
+            for (int i = resources.Count - 1; i >= 0; --i)
+                Release(resources[i]);
             resources.Clear();
         }
 
@@ -81,22 +85,25 @@ namespace Windward
         public SeaKit(Transform scene)
         {
             var path = Path.Combine(Application.streamingAssetsPath, "FirstSea.bytes");
-            using (var stream = File.OpenRead(path))
-            using (var r = new BinaryReader(stream))
+            using (var stream = File.OpenRead(path)) using (var r = new BinaryReader(stream))
             {
                 State = new VoyageState(r);
-                for (int i = 0; i < Weather.Length; ++i) Weather[i] = new Climate(r);
+                for (int i = 0; i < Weather.Length; ++i)
+                    Weather[i] = new Climate(r);
                 int islands = Count(r);
                 for (int i = 0; i < islands; ++i)
                     Layout.Add(Text(r), new Vector3(r.ReadSingle(), 0, r.ReadSingle()));
                 try
                 {
                     int maps = Count(r);
-                    for (int i = 0; i < maps; ++i) ReadTexture(r);
+                    for (int i = 0; i < maps; ++i)
+                        ReadTexture(r);
                     int mats = Count(r);
-                    for (int i = 0; i < mats; ++i) ReadMaterial(r);
+                    for (int i = 0; i < mats; ++i)
+                        ReadMaterial(r);
                     int models = Count(r);
-                    for (int i = 0; i < models; ++i) ReadModel(scene, r);
+                    for (int i = 0; i < models; ++i)
+                        ReadModel(scene, r);
                     if (stream.Position != stream.Length) throw new InvalidDataException("해역 자료 형식 오류");
                 }
                 catch
@@ -111,11 +118,9 @@ namespace Windward
         {
             string name = Text(r);
             bool linear = !name.EndsWith("_Color", StringComparison.Ordinal);
-            var texture = Keep(new Texture2D(2, 2, TextureFormat.RGBA32, true, linear)
-            {
+            var texture = Keep(new Texture2D(2, 2, TextureFormat.RGBA32, true, linear) {
                 name = name, filterMode = FilterMode.Trilinear,
-                wrapMode = name == "Shelf" ? TextureWrapMode.Clamp : TextureWrapMode.Repeat,
-                anisoLevel = 4
+                wrapMode = name == "Shelf" ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, anisoLevel = 4
             });
             if (!texture.LoadImage(Bytes(r, Count(r, 32 * 1024 * 1024)), true))
                 throw new InvalidDataException(name);
@@ -159,10 +164,11 @@ namespace Windward
                 node.gameObject.SetActive(Count(r, 1) != 0);
                 int yard = -1;
                 if (name == "Pennants") yard = model == "Corsair" ? 6 : 5;
-                if (model == "Windward" && name.StartsWith("Sail", StringComparison.Ordinal)
-                    && name.Length == 5) yard = name[4] - '0';
+                if (model == "Windward" && name.StartsWith("Sail", StringComparison.Ordinal) && name.Length == 5)
+                    yard = name[4] - '0';
                 int primitives = Count(r);
-                for (int k = 0; k < primitives; ++k) ReadMesh(r, node, yard);
+                for (int k = 0; k < primitives; ++k)
+                    ReadMesh(r, node, yard);
             }
         }
 
@@ -210,8 +216,10 @@ namespace Windward
             if (uv != null) mesh.uv = coords;
             if (tangent != null) mesh.tangents = tangents;
             mesh.triangles = order;
-            if (yard >= 0) canvas.Add(new Cloth(mesh, yard, vertices, position, surface == "Canvas"));
-            else mesh.UploadMeshData(true);
+            if (yard >= 0)
+                canvas.Add(new Cloth(mesh, yard, vertices, position, surface == "Canvas"));
+            else
+                mesh.UploadMeshData(true);
             var part = Child(surface, node).gameObject;
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = part.AddComponent<MeshRenderer>();
