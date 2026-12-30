@@ -165,6 +165,7 @@ namespace Windward
             {
                 float flash = s[i == 0 ? "flash" : "enemyFlash"];
                 if (flash <= 0) continue;
+                if (i == 0 && s.Number("tool") == 2) flash *= .29f;
                 Vector3 p = VoyageRenderer.Point(d, i == 0 ? s.Muzzle : s.EnemyMuzzle);
                 Quad(p, right * (1.92f * flash), up * (1.92f * flash), new Color(1, .56f, .068f, .85f));
                 Quad(p, right * flash, up * flash, new Color(1, .94f, .63f, 1));

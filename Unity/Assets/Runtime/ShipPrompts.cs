@@ -76,7 +76,7 @@ namespace Windward
                 Button(181, 193, 141, 39, "U   물 빼기", (int)KeyCode.U, !s.Is("wounds"));
             }
             else if (s.Location == Passage.Deck && !s.Is("engaged") && s.Station < 3 && !s.Is("tool") &&
-                     s.Number("goal") < 0 && helm.View.Mode == 0)
+                     s.Number("goal") < 0 && helm.View.CrewView)
             {
                 Panel(25, 142, 312, 93);
                 string title = chapter == 0   ? "비늘에 새겨진 지도"
@@ -255,6 +255,10 @@ namespace Windward
             }
             else if (s.Is("tool"))
             {
+                if (s.Number("tool") == 1 && s.Is("swing"))
+                    msg = s.Number("cut") == 0   ? "가로 베기"
+                          : s.Number("cut") == 1 ? "되받아 베기"
+                                                 : "올려 베기";
                 code = KeyCode.J;
                 primary = s.Number("tool") == 1   ? "J   휘두르기"
                           : s.Number("tool") == 2 ? (s.Is("powder") ? $"장전  {s["powder"]:0.0}초" : "J   발사")
@@ -272,10 +276,11 @@ namespace Windward
                 code = KeyCode.Return;
                 primary = "보관함";
             }
-            float bottom = height - (outside || s.Is("scoped") ? 28 : 111);
+            float bottom = height - (outside || s.Is("scoped") || EyesEquipped ? 28 : 111);
+            float centre = EyesEquipped ? 190 : middle;
             if (primary != null || secondary != null)
             {
-                float left = middle - ((primary == null ? 0 : 198) + (secondary == null ? 0 : 131)) * .5f;
+                float left = centre - ((primary == null ? 0 : 198) + (secondary == null ? 0 : 131)) * .5f;
                 if (primary != null)
                 {
                     Button(left, bottom - 47, 190, 47, primary, primary == "보관함" ? EnterHold : (int)code, true);
@@ -287,8 +292,8 @@ namespace Windward
             }
             if (msg == null) return;
             float w = Mathf.Clamp(msg.Length * 15 + 50, 228, 685);
-            Panel(middle - w * .5f, bottom - 46, w, 46, 19);
-            Centre(msg, middle - w * .5f, bottom - 46, w, 46, 17, Ivory);
+            Panel(centre - w * .5f, bottom - 46, w, 46, 19);
+            Centre(msg, centre - w * .5f, bottom - 46, w, 46, 17, Ivory);
         }
 
         void Alert()

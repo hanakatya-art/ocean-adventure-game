@@ -9,11 +9,11 @@ namespace Windward
             float x = width - 349;
             if (helm.Menu == "camera")
             {
-                Panel(x, 90, 324, 307);
+                Panel(x, 90, 324, 361);
                 for (int i = 0; i < Views.Length; ++i)
-                    Button(x + 16 + 149 * (i % 2), 107 + 55 * (i / 2), 141, 47, Views[i], ViewCommand - i,
-                           i == helm.View.Mode);
-                Button(x + 165, 327, 141, 47, "닫기", Resume);
+                    Button(x + 16 + 149 * (i % 2), 107 + 55 * (i / 2), 141, 47,
+                           i == Orbit.Eyes ? "V   1인칭" : Views[i], ViewCommand - i, i == helm.View.Mode);
+                Button(x + 16, 382, 290, 47, "닫기", Resume);
             }
             else
             {
@@ -24,6 +24,26 @@ namespace Windward
                 Button(x + 16, 217, 141, 47, "N   낮과 밤", (int)KeyCode.N);
                 Button(x + 165, 217, 141, 47, helm.Cycle ? "T   시간 고정" : "T   시간 흐름", (int)KeyCode.T,
                        helm.Cycle);
+            }
+        }
+
+        void AimMark()
+        {
+            bool pistol = s.Number("tool") == 2;
+            if (!pistol && helm.View.Mode != Orbit.Eyes) return;
+            Vector2 at = new Vector2(middle, height * .5f);
+            art.Circle(at, 2.4f, 1.8f, Night, 16);
+            art.Round(at.x - 2, at.y - 2, 4, 4, 2, Ivory);
+            if (!pistol) return;
+            float gap = 6.7f + 5 * Mathf.Max(0, s["pistolKick"]);
+            art.Circle(at, gap, 2.6f, Night, 32);
+            art.Circle(at, gap, 1.3f, Ivory, 32);
+            for (int i = 0; i < 4; i++)
+            {
+                var dir = i == 0 ? Vector2.right : i == 1 ? Vector2.left : i == 2 ? Vector2.up : Vector2.down;
+                var a = at + dir * (gap + 2);
+                art.Line(a, a + dir * 6, 3.3f, Night);
+                art.Line(a, a + dir * 6, 1.6f, Ivory);
             }
         }
 

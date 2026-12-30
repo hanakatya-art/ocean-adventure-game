@@ -191,7 +191,7 @@ namespace Windward
                 Sinking();
             else if (!helm.Hidden)
             {
-                if (s.Is("scoped") && helm.View.Mode == 0)
+                if (s.Is("scoped") && helm.View.CrewView)
                     Scope();
                 else
                 {
@@ -199,8 +199,9 @@ namespace Windward
                     if (helm.Menu == null)
                     {
                         Objectives();
+                        if (helm.View.CrewView) AimMark();
                         if (helm.View.Mode == 0) Markers();
-                        if (s.Location == Passage.Deck) Dock();
+                        if (s.Location == Passage.Deck && !EyesEquipped) Dock();
                     }
                 }
                 if (helm.Menu == null)
@@ -224,7 +225,7 @@ namespace Windward
         static readonly string[] Directions = { "북", "북동", "동", "남동", "남", "남서", "서", "북서" };
         static readonly string[] Weathers = { "맑음", "폭풍우", "눈", "태풍" };
         static readonly string[] Views = { "갑판",     "추적",   "범선", "종바위섬", "초승달섬",
-                                           "송곳바위", "조감도", "선체", "석양" };
+                                           "송곳바위", "조감도", "선체", "석양",     "1인칭" };
         static readonly string[] Slots = { "조타", "돛",   "닻",     "좌현포", "우현포", "수리",
                                            "검",   "권총", "망원경", "선창",   "낚시",   "해도" };
         static readonly string[] Hotkeys = { "5", "6", "7", "8", "9", "F", "Z", "X", "G", "O", "I", "M" };
@@ -282,6 +283,8 @@ namespace Windward
             Centre(Views[helm.View.Mode], width - 125, 24, 93, 54, 17, Ivory);
             Hit(width - 168, 24, 143, 55, CameraMenu);
         }
+
+        bool EyesEquipped => helm.View.Mode == Orbit.Eyes && s.Is("tool") && !s.Is("scoped");
 
         void Dock()
         {

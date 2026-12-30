@@ -18,7 +18,7 @@ PlayerSettings:
   m_ActiveColorSpace: 1
   use32BitDisplayBuffer: 1
   m_StereoRenderingPath: 0
-  bundleVersion: 0.9.0
+  bundleVersion: 1.0.0
   applicationIdentifier:
     Standalone: art.hanakatya.bori
   scriptingBackend:

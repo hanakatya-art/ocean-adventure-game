@@ -71,7 +71,9 @@ namespace Windward
 
     public struct Orbit
     {
+        public const int Eyes = 9;
         public int Mode;
+        public bool CrewView => Mode == 0 || Mode == Eyes;
         public double Pan, Tilt, Zoom;
         public static Orbit Home => new Orbit { Zoom = 1 };
     }
@@ -131,7 +133,7 @@ namespace Windward
         public VoyageState(BinaryReader reader)
         {
             if (reader.ReadUInt64() != 0x0941455349524f42UL || reader.ReadInt32() != ChartBytes)
-                throw new InvalidDataException("0.9 해역 파일이 필요합니다.");
+                throw new InvalidDataException("해역 자료가 맞지 않습니다.");
             var bytes = reader.ReadBytes(ChartBytes);
             if (bytes.Length != ChartBytes) throw new EndOfStreamException();
             Marshal.Copy(bytes, 0, chartPtr(), bytes.Length);

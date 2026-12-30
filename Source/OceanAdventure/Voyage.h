@@ -13,7 +13,7 @@ constexpr int ShotCount = 12, ParticleCount = 256, AimCount = 48, StationCount =
 constexpr double UseRadius = .60, TraverseLimit = 55. * Rad, TraverseRate = 6. * Rad,
                  ElevationRate = 10. * Rad;
 constexpr double MaxStep = .265, JumpSpeed = 4.38;
-constexpr double Gravity = 9.81, BallSpeed = 38., SwingSeconds = .57, PistolSeconds = 2.4,
+constexpr double Gravity = 9.81, BallSpeed = 38., SwingSeconds = .62, PistolSeconds = 2.4,
                  RepairSeconds = 4.2;
 struct Vec
 {
@@ -209,6 +209,11 @@ struct Sailor
     double sprint = 0, vertical = 0, landing = 0, swing = 0, powder = 0, aimPitch = 0;
     bool airborne = false, bladeHit = false, scoped = false, below = false;
     double landSpeed = 0, stair = 0;
+    double pistolKick = 0, pistolRate = 0;
+    int cut = 0;
+    bool nextCut = false;
+    double cutDuration() const { return cut == 1 ? .55 : cut == 2 ? .71 : SwingSeconds; }
+    double cutPhase() const { return swing > 0. ? 1. - swing / cutDuration() : 0.; }
     double climb = 0, airBlend = 0, turnLean = 0, stepLift = 0, jumpBuffer = 0, actionBlend = 0;
     Tool tool = EmptyHands;
     int manned = Walk, destination = Walk, patch = -1;
@@ -365,6 +370,7 @@ class Voyage
     void aimGun(double horizontal, double vertical);
     void mend();
     void wield(int pressed, Vec viewForward, Vec viewEye);
+    void beginCut();
     void swingBlade();
     int toolTrace(Vec from, Vec to, Vec &point) const;
     void toolHit(int hit, Vec point, double harm);

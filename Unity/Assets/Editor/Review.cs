@@ -140,6 +140,37 @@ namespace Windward.Editor
                 Advance(2.4);
                 if (s.Location != Passage.Deck) throw new InvalidOperationException("Deck pose");
                 Shot("return");
+                s.Reset(0);
+                const int eyes = Orbit.Eyes;
+                double ahead = Math.Atan2(2.83, 4.15);
+                double x = Math.Cos(ahead), y = Math.Sin(ahead);
+                Advance(.2, 0, 0, -1, x, y);
+                Shot("first", 840, eyes);
+                Advance(.28, 0, Keys.Sword, -1, x, y);
+                Shot("blade", 840, eyes);
+                Advance(.228, 0, Keys.Attack, -1, x, y);
+                Shot("slash", 840, eyes);
+                Shot("third", 840);
+                Advance(.5, 0, 0, -1, x, y);
+                Advance(.08, 0, Keys.Pistol, -1, x, y);
+                Shot("flint", 840, eyes);
+                Advance(.0667, 0, Keys.Attack, -1, x, y);
+                Shot("kick", 840, eyes);
+                Advance(.9, 0, 0, -1, x, y);
+                Shot("reload", 840, eyes);
+                Advance(3.2, 0, 0, 4);
+                Shot("gunner", 840, eyes);
+                Advance(4.2, 0, 0, 0);
+                Shot("steer", 840, eyes);
+                Advance(6.6, 0, 0, 10);
+                Shot("cabin", 840, eyes);
+                if (!s.Is("inside")) throw new InvalidOperationException("Cabin");
+                var pov = new Orbit { Mode = eyes, Zoom = 1 };
+                s.Read(pov);
+                if (!s.Is("firstPerson") || s.Data[s.Part(1) + 6] != 0)
+                    throw new InvalidOperationException("Eye view");
+                s.Read(Orbit.Home);
+                if (s.Data[s.Part(1) + 6] == 0) throw new InvalidOperationException("Chase view");
                 foreach (var shader in Resources.LoadAll<Shader>(""))
                 {
                     if (ShaderUtil.ShaderHasError(shader))

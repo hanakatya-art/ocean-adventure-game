@@ -125,6 +125,7 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
 {
     rig.evaluate(world);
     View camera = DeckView(world, mode, pan, tilt, zoom);
+    if (mode == EyesMode) rig.atEyeLevel(world, camera);
     offset = labelCount = 0;
     const auto &s = world.ship;
     const auto &e = world.pirate;
@@ -244,6 +245,10 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(hits, world.hitEvents);
     FIELD(splashes, world.waterEvents);
     FIELD(swings, world.swings);
+    FIELD(cut, c.cut);
+    FIELD(cutPhase, c.cutPhase());
+    FIELD(pistolKick, c.tool == Flintlock ? c.pistolKick : 0.);
+    FIELD(landing, c.landing);
     FIELD(pistolShots, world.pistolShots);
     FIELD(hammerHits, world.hammerHits);
     FIELD(practiceHits, world.practiceHits);

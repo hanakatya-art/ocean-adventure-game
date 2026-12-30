@@ -79,6 +79,7 @@ const viewNames = [
   "조감도",
   "선체",
   "석양",
+  "1인칭",
 ];
 const weatherNames = ["맑음", "폭풍우", "눈", "태풍"];
 const weatherIcons = ["sun", "rain", "snow", "typhoon"];
@@ -206,7 +207,7 @@ function nextTask(s) {
   ];
 }
 function journal(els, scene, s, opt) {
-  const playing = !opt.menu && !s.lost && !s.passage && opt.mode === 0;
+  const playing = !opt.menu && !s.lost && !s.passage && opt.crewView;
   const angling = s.station === 12 && s.fishing < 5;
   const atYards = s.station === 1 || s.station === 0;
   const show =
@@ -424,7 +425,9 @@ function context(s, opt) {
         : s.tool === 2
           ? "부싯돌 권총　·　클릭으로 발사"
           : s.tool === 1
-            ? "선원용 검　·　클릭으로 베기"
+            ? s.swing > 0
+              ? ["가로 베기", "되받아 베기", "올려 베기"][s.cut]
+              : "선원용 검　·　클릭으로 베기"
             : "망원경",
       action("J", label) + action("Q", "넣기") + use + touch,
     ];
@@ -551,10 +554,25 @@ export function hud(opt, scene) {
       quality.forEach((b, i) => pressed(b, opt.quality === i));
       return;
     }
-    els.lens.hidden = !(s.scoped && opt.mode === 0);
+    els.lens.hidden = !(s.scoped && opt.crewView);
     els.reticle.hidden =
-      !!s.survey || !((s.scoped || s.tool === 2) && opt.mode === 0);
+      !!s.survey ||
+      s.lost ||
+      !((s.scoped || s.tool === 2 || opt.mode === 9) && opt.crewView);
+    els.reticle.classList.toggle(
+      "small",
+      opt.mode === 9 && s.tool !== 2 && !s.scoped,
+    );
+    if (!els.reticle.hidden)
+      els.reticle.style.setProperty(
+        "--kick",
+        Math.max(0, s.pistolKick).toFixed(3),
+      );
     els.ui.classList.toggle("looking", !els.lens.hidden);
+    els.ui.classList.toggle(
+      "eyeGear",
+      opt.mode === 9 && !!s.tool && !opt.touch && !s.scoped,
+    );
     // Heading is north-clockwise. Simulation angles are east-counterclockwise.
     put(els.heading, cardinal(s.ship[3]));
     els.needle.style.transform = "rotate(" + (s.ship[3] - s.windAngle) + "rad)";

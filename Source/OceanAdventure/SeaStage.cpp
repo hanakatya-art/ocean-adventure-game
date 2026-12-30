@@ -372,6 +372,7 @@ void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &W
 {
     Library.ApplyWeather(Weather.Rain, Weather.Snow);
     Rig.evaluate(Game);
+    if (Mode == EyesMode) Rig.atEyeLevel(Game, Camera);
     Ship.Place(Game.ship.pose);
     Bori.Place(Rig.body);
     Corsair.Place(Game.pirate.pose);
@@ -388,9 +389,10 @@ void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &W
                                                        : 0.f);
     if (auto *Case = Hold.Nodes.FindRef(TEXT("Icebox"))) Case->SetVisibility(Game.trip.chapter == Fitted);
     Archipelago->SetRelativeTransform(Transform(IslandsAt(Game.ship.pose.p)));
-    const bool Inside = Mode == 0 && Game.inside();
-    Bori.Root->SetHiddenInGame(Camera.firstPerson || (Game.crew.scoped && Mode == 0) || Game.ship.sink > .91,
-                               true);
+    const bool Close = Mode == 0 || Mode == EyesMode;
+    const bool Inside = Close && Game.inside();
+    Bori.Root->SetHiddenInGame(
+        (Mode == 0 && Camera.firstPerson) || (Game.crew.scoped && Close) || Game.ship.sink > .91, true);
     Hold.Root->SetHiddenInGame(!Inside && Game.hatchOpen() <= 0., true);
     if (!Inside) SetCloth(Game);
     Ocean->SetVisibility(!Inside);

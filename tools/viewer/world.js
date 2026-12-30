@@ -124,16 +124,18 @@ export function world(canvas, assets, s0) {
     glass.emissiveIntensity = 0.44 + s.signal * 3.1;
     pulse.intensity = 1 + s.signal * 41;
     hero.visible =
-      !((s.scoped || s.firstPerson) && opt.mode === 0) && s.sink < 0.9;
+      !(s.scoped && opt.crewView) &&
+      !(s.firstPerson && opt.mode === 0) &&
+      s.sink < 0.9;
     enemy.visible =
       s.enemySink < 1 &&
       Math.hypot(s.eye[0] - s.enemy[0], s.eye[1] - s.enemy[1]) < 1800;
-    dress(s.holes, s.time, opt.quality, !s.inside || opt.mode !== 0);
+    dress(s.holes, s.time, opt.quality, !s.inside || !opt.crewView);
     pirate(
       s.enemyHoles,
       s.time,
       opt.quality,
-      enemy.visible && (!s.inside || opt.mode !== 0),
+      enemy.visible && (!s.inside || !opt.crewView),
     );
     shadow(s);
     boat.updateMatrixWorld(true);
@@ -150,14 +152,25 @@ export function world(canvas, assets, s0) {
       previousQ = opt.quality;
     }
     camera.aspect = w / h;
-    const close = opt.mode === 0 && !s.lost;
+    const close = opt.crewView && !s.lost;
     const precise =
-      close && (s.tool === 2 || s.scoped || s.inside || s.station === 10);
+      close &&
+      (s.firstPerson ||
+        s.tool === 2 ||
+        s.scoped ||
+        s.inside ||
+        s.station === 10);
     const ratio = Math.max(1, s.minAspect / camera.aspect);
     const tangent = Math.tan((s.fov * Math.PI) / 360) * ratio;
     const limit = Math.min(1.11, tangent);
     camera.fov = (360 / Math.PI) * Math.atan(limit);
-    camera.near = s.inside && close ? 0.052 : close ? 0.1 : 0.15;
+    camera.near = s.firstPerson
+      ? 0.038
+      : s.inside && close
+        ? 0.052
+        : close
+          ? 0.1
+          : 0.15;
     target.set(s.focus[0], s.focus[2], -s.focus[1]);
     desiredEye.set(s.eye[0], s.eye[2], -s.eye[1]);
     if (!precise)

@@ -205,6 +205,73 @@ void rescueTest()
     }
     std::puts("Free deck edges, jump, swim, rope geometry, manual/automatic reboarding and helm OK");
 }
+void meleeAndEyes()
+{
+    auto v = fresh();
+    v.wind = {0, 0, 0, 0};
+    wait(v, 2);
+    const Vec target = PracticeTarget().p;
+    v.crew.foot = {target.x, target.y + 1.35, Deck(target.x, target.y + 1.35)};
+    const Vec dir{0, -1, 0};
+    v.advance(0., 0, EquipBlade | Strike, Walk, dir);
+    const double pan = -Pi / 2 - std::atan2(2.83, 4.15);
+    DeckRig rig;
+    for (int cut = 0; cut < 3; ++cut)
+    {
+        assert(v.crew.cut == cut && v.swings == cut + 1);
+        double first = 0., last = 0., minPitch = 2., maxPitch = -2.;
+        bool queued = false;
+        for (int i = 0; i < 60 && v.swings == cut + 1 && v.crew.swing > 0.; ++i)
+        {
+            const Pose blade = v.handTool();
+            if (v.crew.cutPhase() >= .25 && v.crew.cutPhase() <= .67)
+            {
+                if (!first) first = blade.yaw;
+                last = blade.yaw;
+                if (blade.pitch < minPitch) minPitch = blade.pitch;
+                if (blade.pitch > maxPitch) maxPitch = blade.pitch;
+            }
+            const bool queue = cut < 2 && !queued && v.crew.cutPhase() > .53;
+            queued = queued || queue;
+            v.advance(FixedDt, 0, queue ? Strike : 0, Walk, dir);
+        }
+        if (cut == 0) assert(last - first > Pi);
+        if (cut == 1) assert(first - last > Pi);
+        if (cut == 2) assert(maxPitch - minPitch > 1.);
+        assert(v.practiceHits == cut + 1);
+    }
+    assert(!v.crew.nextCut && v.crew.swing == 0.);
+    v.advance(0., 0, EquipPistol, Walk, dir);
+    View before = DeckView(v, EyesMode, pan, 0., 1.);
+    assert(before.firstPerson && before.fov > 60 &&
+           (before.focus - before.eye).flat().unit().dot(dir) > .999);
+    assert(std::abs(v.ship.pose.local(before.eye).z - v.crew.foot.z - 1.41) < .05);
+    v.advance(0., 0, Strike, Walk, (before.focus - before.eye).unit(), before.eye);
+    assert(v.practiceHits == 4 && v.pistolShots == 1);
+    wait(v, 4, 0, dir);
+    auto kick = DeckView(v, EyesMode, pan, 0, 1.);
+    assert(v.crew.pistolKick > .65 && kick.focus.z - before.focus.z > .42 && v.handTool().pitch > .26);
+    rig.evaluate(v);
+    rig.atEyeLevel(v, kick);
+    assert(rig.limbs[1].scale.x == 0 && rig.limbs[PistolNode].scale.x > 0 && rig.limbs[3].scale.x > 0);
+    rig.evaluate(v);
+    assert(rig.limbs[1].scale.x > 0);
+    v.advance(.4, 0, Strike, Walk, dir);
+    assert(std::abs(v.crew.pistolKick) < .06 && v.pistolShots == 1);
+    v.advance(0., 0, EquipGlass);
+    assert(DeckView(v, EyesMode, pan, 0., 1.).fov < 12);
+    v.advance(0., 0, Release);
+    use(v, FirstGun + 1);
+    const View aim = DeckView(v, EyesMode, 0., 0., 1.);
+    assert(aim.firstPerson &&
+           (aim.focus - aim.eye).unit().dot(Forward(v.crew.facing + v.ship.pose.yaw)) > .98);
+    use(v, Hatch);
+    wait(v, 184);
+    View hold = DeckView(v, EyesMode, 0., 0., 1.);
+    assert(v.inside() && hold.firstPerson && v.ship.pose.local(hold.eye).z < 1.2);
+    std::puts("Three swept blade arcs, buffered attack, flintlock recoil and playable eye-level camera OK");
+}
+
 void controls()
 {
     for (double yaw : {0., 1.2})
@@ -586,6 +653,7 @@ int main(int argc, char **)
     }
     assert(loaded || argc > 1);
     crewTest();
+    meleeAndEyes();
     controls();
     deckSteps();
     rescueTest();

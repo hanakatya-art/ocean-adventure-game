@@ -37,6 +37,8 @@ constexpr int RodNode = StageNode + 3, LeaderNode = PlugStart + ZoneCount, Bobbe
               FishNode = LeaderNode + 2;
 constexpr int RopeStart = FishNode + 1, Ropes = 12, LoopNode = RopeStart + Ropes, TieNode = LoopNode + 1;
 static_assert(TieNode + 1 == GearCount && RodNode + 1 == LimbCount);
+inline constexpr int EyesMode = 9;
+struct View;
 struct DeckRig
 {
     Pose body{};
@@ -44,6 +46,7 @@ struct DeckRig
     Pose gear[GearCount]{};
     Pose raider[RaiderCount]{};
     void evaluate(const Voyage &v);
+    void atEyeLevel(const Voyage &v, const View &view);
 
   private:
     void lifesaving(const Voyage &v);

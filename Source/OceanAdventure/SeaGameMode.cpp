@@ -101,7 +101,7 @@ struct FSeaRuntime
         }
         if (Paused) return;
         if (Tap(EKeys::C)) SetMode(Mode >= 7 ? 0 : Mode + 1);
-        if (Tap(EKeys::V)) SetMode(Mode == 7 ? 0 : 7);
+        if (Tap(EKeys::V)) Mode = Mode == EyesMode ? 0 : EyesMode;
         if (Tap(EKeys::B)) SetMode(Mode == 8 ? 0 : 8);
         if (Tap(EKeys::Zero)) SetMode(0);
         if (Tap(EKeys::H)) Hidden = !Hidden;
@@ -117,11 +117,12 @@ struct FSeaRuntime
             if (Tap(ForecastKeys[I])) Forecast = I;
         Weather.Blend(Presets[Forecast], Dt);
         Game.wind = Weather.Physics;
-        const double MinZoom = Mode == 0 ? .66 : .47, MaxZoom = Mode == 0 ? 1.55 : 2.35;
+        const bool CrewView = Mode == 0 || Mode == EyesMode;
+        const double MinZoom = CrewView ? .66 : .47, MaxZoom = CrewView ? 1.55 : 2.35;
         if (Tap(EKeys::MouseScrollUp)) Zoom = Clamp(Zoom * .89, MinZoom, MaxZoom);
         if (Tap(EKeys::MouseScrollDown)) Zoom = Clamp(Zoom / .89, MinZoom, MaxZoom);
-        if (DownNow(EKeys::RightMouseButton) || Game.crew.scoped || Game.crew.tool == Flintlock ||
-            Game.crew.tool == Cutlass)
+        if (Mode == EyesMode || DownNow(EKeys::RightMouseButton) || Game.crew.scoped ||
+            Game.crew.tool == Flintlock || Game.crew.tool == Cutlass)
         {
             float DX = 0, DY = 0;
             PC.GetInputMouseDelta(DX, DY);
@@ -176,8 +177,8 @@ struct FSeaRuntime
         if (Tap(EKeys::U)) Goal = Pump;
         if (Tap(EKeys::I)) Goal = Angling;
         if (Tap(EKeys::Enter)) Goal = Locker;
-        if (Goal >= 0 || (Press & Repair)) SetMode(0);
-        if (Press & (EquipBlade | EquipPistol | EquipGlass)) SetMode(0, false);
+        if (Goal >= 0 || (Press & Repair)) SetMode(Mode == EyesMode ? EyesMode : 0);
+        if (Mode != EyesMode && (Press & (EquipBlade | EquipPistol | EquipGlass))) SetMode(0, false);
         const View Look = DeckView(Game, Mode, Pan, Tilt, Zoom);
         const double Previous = Game.clock;
         Game.advance(Dt, Held, Press, Goal, (Look.focus - Look.eye).unit(), Look.eye);
@@ -333,7 +334,7 @@ void ASeaHUD::DrawHUD()
         return;
     }
     if (S->Hidden) return;
-    if ((Crew.tool == Flintlock || Crew.scoped) && S->Mode == 0)
+    if ((Crew.tool == Flintlock || Crew.scoped) && (S->Mode == 0 || S->Mode == EyesMode))
     {
         if (Crew.scoped)
         {
@@ -492,5 +493,6 @@ void ASeaHUD::DrawHUD()
     const float LeftEdge = FMath::Max(0.f, W * .5f - 263);
     DrawRect(Navy, LeftEdge, H - 80, 526, 66);
     Label(Action, LeftEdge + 15, H - 70, Gold);
-    Label(TEXT("5 조타륜   6 돛   7 닻   8 좌현포   9 우현포   F 수리   C 시점"), LeftEdge + 15, H - 43);
+    Label(TEXT("5 조타륜   6 돛   7 닻   8 좌현포   9 우현포   F 수리   C 시점   V 1인칭"), LeftEdge + 15,
+          H - 43);
 }

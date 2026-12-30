@@ -147,9 +147,10 @@ namespace Windward
         {
             var s = State;
             var d = s.Data;
-            bool close = mode == 0 && !s.Is("lost");
+            bool close = (mode == 0 || mode == Orbit.Eyes) && !s.Is("lost");
             bool inside = close && s.Is("inside");
-            bool precise = close && (s.Number("tool") == 2 || s.Is("scoped") || inside || s.Station == 10);
+            bool precise = close && (s.Is("firstPerson") || s.Number("tool") == 2 || s.Is("scoped") ||
+                                     inside || s.Station == 10);
             int cut = mode + (inside ? 16 : 0) + (s.Is("firstPerson") ? 32 : 0) + (s.Is("scoped") ? 64 : 0) +
                       (s.Is("lost") ? 128 : 0);
             Vector3 eye = Point(d, s.Eye);
@@ -158,7 +159,7 @@ namespace Windward
             float tangent = Mathf.Tan(s["fov"] * .5f * Mathf.Deg2Rad) * aspect;
             float limit = Mathf.Min(1.11f, tangent);
             Camera.fieldOfView = Mathf.Atan(limit) * 2 * Mathf.Rad2Deg;
-            Camera.nearClipPlane = inside ? .052f : close ? .092f : .16f;
+            Camera.nearClipPlane = s.Is("firstPerson") ? .038f : inside ? .052f : close ? .092f : .16f;
             if (!precise) eye = target + (eye - target) * (tangent / limit);
             float weight = instant || precise || cut != previousCamera || s["time"] < previousTime
                                ? 1
@@ -187,8 +188,9 @@ namespace Windward
                 Apply(parts[i], d, s.Part(i));
             Damage(0, s.Number("holes"));
             Damage(1, s.Number("enemyHoles"));
-            bool inside = view.Mode == 0 && s.Is("inside");
-            Set(Bori, s["sink"] < .9f && !(view.Mode == 0 && (s.Is("scoped") || s.Is("firstPerson"))));
+            bool inside = view.CrewView && s.Is("inside");
+            Set(Bori, s["sink"] < .9f && !(view.CrewView && s.Is("scoped")) &&
+                          !(view.Mode == 0 && s.Is("firstPerson")));
             Set(enemy, s["enemySink"] < 1 && Vector3.Distance(Point(d, s.Eye), enemy.position) < 1800);
             Set(hold, inside || (s.Is("hatch") && !s.Is("lost")));
             Set(cooler, s.Is("cooler"));

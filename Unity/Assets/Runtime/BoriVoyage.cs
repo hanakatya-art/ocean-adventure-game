@@ -67,8 +67,20 @@ namespace Windward
 
         void OnApplicationFocus(bool active)
         {
-            if (!active) dragging = false;
+            if (!active)
+            {
+                dragging = false;
+                ReleasePointer();
+            }
         }
+
+        static void ReleasePointer()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        void OnDisable() { ReleasePointer(); }
 
         void OnDestroy()
         {
@@ -80,6 +92,26 @@ namespace Windward
 
         void ReadPointer()
         {
+            bool locked = helm.View.Mode == Orbit.Eyes && helm.Menu == null && !State.Is("lost") &&
+                          Application.isFocused && !Input.GetKey(KeyCode.LeftAlt) &&
+                          !Input.GetKey(KeyCode.RightAlt);
+            if (locked)
+            {
+                dragging = false;
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+                double gain = State.Is("scoped")          ? .27 * helm.View.Zoom
+                              : State.Number("tool") == 2 ? .72
+                                                          : 1.0;
+                helm.View.Pan -= Input.GetAxisRaw("Mouse X") * .060 * gain;
+                helm.View.Tilt =
+                    Math.Clamp(helm.View.Tilt - Input.GetAxisRaw("Mouse Y") * .045 * gain, -1.38, 1.19);
+                if (Input.GetMouseButtonDown(0)) helm.ClickWorld();
+                helm.View.Zoom =
+                    Math.Clamp(helm.View.Zoom * Math.Exp(-Input.mouseScrollDelta.y * .113), .66, 1.55);
+                return;
+            }
+            if (Cursor.lockState == CursorLockMode.Locked) ReleasePointer();
             Vector3 cursor = Input.mousePosition;
             if (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1))
             {
@@ -113,7 +145,7 @@ namespace Windward
             }
             if (!helm.Frozen)
             {
-                bool close = helm.View.Mode == 0;
+                bool close = helm.View.CrewView;
                 helm.View.Zoom = Math.Clamp(helm.View.Zoom * Math.Exp(-Input.mouseScrollDelta.y * .113),
                                             close ? .66 : .47, close ? 1.55 : 2.35);
             }
@@ -187,7 +219,7 @@ namespace Windward
         public void Order(int place)
         {
             if (state.Location != Passage.Deck || state.Is("lost")) return;
-            Look(0);
+            Look(View.Mode == Orbit.Eyes ? Orbit.Eyes : 0);
             goal = place;
             Menu = null;
         }
@@ -210,8 +242,8 @@ namespace Windward
             if (action == Keys.Attack && state.Station == 1) action = Keys.Reef;
             if (state.Location == Passage.Deck)
             {
-                if ((action & (Keys.Sword | Keys.Pistol | Keys.Glass)) != 0 && View.Mode != 0) Look(0);
-                if (action == Keys.Repair) Look(0);
+                if ((action & (Keys.Sword | Keys.Pistol | Keys.Glass)) != 0 && !View.CrewView) Look(0);
+                if (action == Keys.Repair) Look(View.Mode == Orbit.Eyes ? Orbit.Eyes : 0);
             }
             taps |= action;
         }
@@ -311,10 +343,13 @@ namespace Windward
                 Objective();
                 break;
             case KeyCode.C:
-                Look(View.Mode >= 6 ? 0 : View.Mode + 1);
+                Look(View.Mode >= 7 ? 0 : View.Mode + 1);
                 break;
             case KeyCode.V:
-                Look(View.Mode == 7 ? 0 : 7);
+                if (!View.CrewView)
+                    Look(Orbit.Eyes);
+                else
+                    View.Mode = View.Mode == Orbit.Eyes ? 0 : Orbit.Eyes;
                 break;
             case KeyCode.B:
                 Look(View.Mode == 8 ? 0 : 8);
@@ -369,8 +404,23 @@ namespace Windward
                 if (Cycle) Minutes = Mathf.Repeat(Minutes + dt * 12, 1440);
                 Transform camera = stage.Camera.transform;
                 Vector3 dir = camera.forward, eye = camera.position;
+                // Include the latest mouse delta when the shot and the turn
+                // occur in the same frame.
+                if (View.Mode == Orbit.Eyes ||
+                    (View.Mode == 0 && state.Number("tool") == 2 && (taps & Keys.Attack) != 0))
+                {
+                    state.Read(View);
+                    eye = VoyageRenderer.Point(state.Data, state.Eye);
+                    dir = (VoyageRenderer.Point(state.Data, state.Focus) - eye).normalized;
+                }
+                int station = state.Station;
                 float before = state["time"];
                 state.Step(dt, held, taps, goal, dir.x, dir.z, dir.y, eye.x, eye.z, eye.y, Weather, View);
+                if (View.Mode == Orbit.Eyes && state.Station >= 0 && station != state.Station)
+                {
+                    View.Pan = View.Tilt = 0;
+                    state.Read(View);
+                }
                 if (before > state["time"])
                 {
                     Look(0);

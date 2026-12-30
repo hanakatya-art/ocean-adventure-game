@@ -43,6 +43,8 @@ export async function voyage(bytes, hazards) {
     names = list(lib.part),
     offset = lib.buffer(),
     data = new Float32Array(memory, offset, 8192);
+  if (new Set(labels).size !== labels.length)
+    throw new Error("항해 데이터에 중복된 항목이 있습니다.");
   let j = 0;
   const take = (n) => {
     const start = j;

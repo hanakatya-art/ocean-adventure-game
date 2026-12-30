@@ -212,6 +212,7 @@ void Voyage::leaveShip(Vec step)
     line.headingAtExit = hull.yaw;
     line.range = 100.;
     c.tool = EmptyHands;
+    c.nextCut = false;
     c.scoped = false;
     c.swing = c.work = c.actionBlend = c.stepLift = c.jumpBuffer = 0.;
     c.destination = c.manned = following = Walk;

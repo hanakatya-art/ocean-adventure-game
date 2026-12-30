@@ -227,7 +227,7 @@ export function environment(scene, assets, renderer, fx) {
       (1 - smoothstep(Math.abs(sun.z), 0.035, 0.29)) *
       (1 - smoothstep(clouds, 0.1, 0.86));
     renderer.toneMappingExposure = lerp(1.31, 1.03, day) * (1 - 0.18 * lowSun);
-    fill.intensity = (opt.mode === 0 ? 0.17 + 0.55 * day : 0) + 0.23 * lowSun;
+    fill.intensity = (opt.crewView ? 0.17 + 0.55 * day : 0) + 0.23 * lowSun;
     key.intensity = lerp(0.83, 2.95, day) * (1 - clouds * 0.93) + lightning * 3;
     const warm = Math.max(0.94 * lowSun, exp(-Math.abs(sun.z) * 5));
     const golden = tint.set(0xfff2dd).lerp(orange, warm);
@@ -253,7 +253,7 @@ export function environment(scene, assets, renderer, fx) {
       .lerp(tint.set(0xc98983), warm * day * (1 - clouds));
     scene.fog.density = (fog + 0.0027 * lowSun) * overview;
     const radius =
-      opt.mode === 0 && !s.lost
+      opt.crewView && !s.lost
         ? 16
         : opt.mode === 6
           ? 170
@@ -325,7 +325,7 @@ export function environment(scene, assets, renderer, fx) {
     uniforms.planeOrigin.value.w = 0;
     // Update shadows once for all three passes. Low quality uses only the analytic sky.
     renderer.shadowMap.autoUpdate = true;
-    if (s.inside && opt.mode === 0) {
+    if (s.inside && opt.crewView) {
       renderer.toneMappingExposure = 1.2;
       ambient.intensity = 0.62;
       ambient.color.set(0xaccfee);
@@ -350,7 +350,7 @@ export function environment(scene, assets, renderer, fx) {
       renderer.setRenderTarget(mirror);
       renderer.render(scene, mirrorCamera);
       renderer.shadowMap.autoUpdate = false;
-      if (opt.mode === 0 && !s.lost && opt.quality === 2)
+      if (opt.crewView && !s.lost && opt.quality === 2)
         reflectDeck(camera, focus);
     } else {
       renderer.setRenderTarget(mirror);

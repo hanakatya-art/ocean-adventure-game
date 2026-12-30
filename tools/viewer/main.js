@@ -76,6 +76,9 @@ async function start() {
     navigator.maxTouchPoints > 0 && matchMedia("(pointer:coarse)").matches;
   const opt = {
     mode: 0,
+    get crewView() {
+      return this.mode === 0 || this.mode === 9;
+    },
     pan: 0,
     tilt: 0,
     zoom: 1,
@@ -115,9 +118,11 @@ async function start() {
     drag = null;
   }
   function camera(mode, reset = true) {
-    if (reset || opt.mode !== mode)
+    if (reset || (!opt.crewView && opt.mode !== mode))
       Object.assign(opt, { pan: 0, tilt: 0, zoom: 1 });
     opt.mode = mode;
+    if (mode !== 9 && document.pointerLockElement === canvas)
+      document.exitPointerLock();
     if (mode === 8) {
       opt.minutes = 1060;
       opt.cycle = false;
@@ -172,20 +177,28 @@ async function start() {
       )
         return;
       if (k in shortcuts || /^station[0-8]$/.test(k)) {
-        camera(0);
+        camera(opt.mode === 9 ? 9 : 0);
         goal = shortcuts[k] ?? Number(k.slice(-1));
       }
       if (k in bits) {
-        if ("ZXG".includes(k)) camera(0, false);
-        if (k === "F") camera(0);
+        if ("ZXG".includes(k) && !opt.crewView) camera(0, false);
+        if (k === "F") camera(opt.mode === 9 ? 9 : 0);
         if (k === "R" && s.lost) camera(0);
         press |= k === "J" && s.station === 1 ? bits.reef : bits[k];
       }
       if ("1234".includes(k) && k.length === 1) opt.weather = Number(k) - 1;
       if (k === "C") camera(opt.mode >= 7 ? 0 : opt.mode + 1);
-      if (k === "V") camera(opt.mode === 7 ? 0 : 7);
+      if (k === "V") {
+        camera(opt.mode === 9 ? 0 : 9, false);
+        // Keep drag-to-look available on touch screens and browsers without pointer lock.
+        if (opt.mode === 9 && !opt.touch && canvas.requestPointerLock) {
+          try {
+            canvas.requestPointerLock()?.catch(() => {});
+          } catch {}
+        }
+      }
       if (k === "0") camera(0);
-      if (/^view[0-8]$/.test(k)) camera(+k.slice(4));
+      if (/^view[0-9]$/.test(k)) camera(+k.slice(4));
       if (k === "B") camera(opt.mode === 8 ? 0 : 8);
       if (k === "N") {
         opt.minutes = opt.minutes >= 1080 || opt.minutes < 360 ? 840 : 1320;
@@ -195,6 +208,11 @@ async function start() {
       if (k === "H") opt.hidden = !opt.hidden;
       if (k === "sprint") opt.run = !opt.run;
     }
+    if (
+      (opt.map || opt.paused || opt.menu) &&
+      document.pointerLockElement === canvas
+    )
+      document.exitPointerLock();
     dirty = true;
     ui.update(s);
   }
@@ -249,6 +267,43 @@ async function start() {
     map.draw(s);
     dirty = true;
   });
+  function clickWorld() {
+    if (s.passage && s.ropeReady) command("E");
+    else if (s.tool) command("J");
+    else if ((s.station >= 3 && s.station < 9) || s.station === 12)
+      command("Space");
+    else if (s.station < 0 && s.goal < 0 && s.nearby >= 0) command("E");
+    else if (opt.hidden && opt.touch) command("H");
+  }
+  function look(dx, dy) {
+    const speed =
+      (s.scoped && opt.crewView ? 0.27 * opt.zoom : s.tool === 2 ? 0.72 : 1) *
+      (opt.touch ? 1.32 : 1);
+    opt.pan -= dx * 0.006 * speed;
+    opt.tilt = clamp(
+      opt.tilt + dy * 0.0045 * speed,
+      opt.mode === 9 ? -1.38 : -0.82,
+      1.19,
+    );
+    dirty = true;
+  }
+  document.addEventListener("pointerlockchange", () => {
+    drag = null;
+    if (
+      document.pointerLockElement === canvas &&
+      (opt.mode !== 9 || opt.map || opt.paused)
+    )
+      document.exitPointerLock();
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (
+      document.pointerLockElement === canvas &&
+      opt.mode === 9 &&
+      !opt.map &&
+      !opt.paused
+    )
+      look(e.movementX, e.movementY);
+  });
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onpointerdown = (e) => {
     if (opt.menu) {
@@ -256,6 +311,10 @@ async function start() {
       return;
     }
     if (opt.map || opt.paused || drag) return;
+    if (document.pointerLockElement === canvas) {
+      if (e.button === 0) clickWorld();
+      return;
+    }
     if (e.pointerType === "touch") opt.touch = true;
     canvas.setPointerCapture(e.pointerId);
     drag = {
@@ -270,11 +329,7 @@ async function start() {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
-    const speed =
-      (s.scoped && opt.mode === 0 ? 0.27 * opt.zoom : s.tool === 2 ? 0.72 : 1) *
-      (opt.touch ? 1.32 : 1);
-    opt.pan -= dx * 0.006 * speed;
-    opt.tilt = clamp(opt.tilt + dy * 0.0045 * speed, -0.82, 1.19);
+    look(dx, dy);
     drag.d += Math.hypot(dx, dy);
     drag.x = e.clientX;
     drag.y = e.clientY;
@@ -286,12 +341,7 @@ async function start() {
   canvas.onpointerup = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.button && drag.d < 6) {
-      if (s.passage && s.ropeReady) command("E");
-      else if (s.tool) command("J");
-      else if ((s.station >= 3 && s.station < 9) || s.station === 12)
-        command("Space");
-      else if (s.station < 0 && s.goal < 0 && s.nearby >= 0) command("E");
-      else if (opt.hidden && opt.touch) command("H");
+      clickWorld();
     }
     drag = null;
   };
@@ -299,8 +349,8 @@ async function start() {
     e.preventDefault();
     opt.zoom = clamp(
       opt.zoom * Math.exp(clamp(e.deltaY, -240, 240) * 0.001),
-      opt.mode === 0 ? 0.66 : 0.47,
-      opt.mode === 0 ? 1.55 : 2.35,
+      opt.crewView ? 0.66 : 0.47,
+      opt.crewView ? 1.55 : 2.35,
     );
     dirty = true;
   };
@@ -317,16 +367,26 @@ async function start() {
         let inputs = opt.run ? 128 : 0;
         for (const bit of held.values()) inputs |= bit;
         const prev = s;
-        s = game.step(
-          dt,
-          inputs,
-          press,
-          goal,
-          scene.forward(),
-          s.eye,
-          opt.climate,
-          opt,
-        );
+        let forward = scene.forward(),
+          eye = s.eye;
+        if (
+          opt.mode === 9 ||
+          (opt.mode === 0 && s.tool === 2 && press & bits.J)
+        ) {
+          // Use this frame's aim, including mouse movement made just before firing.
+          const sight = game.read(opt);
+          eye = sight.eye;
+          forward = sight.focus.map((c, i) => c - eye[i]);
+          const length = Math.hypot(...forward) || 1;
+          forward = forward.map((c) => c / length);
+        }
+        s = game.step(dt, inputs, press, goal, forward, eye, opt.climate, opt);
+        if (opt.mode === 9 && s.station >= 0 && s.station !== prev.station) {
+          opt.pan = opt.tilt = 0;
+          s = game.read(opt);
+        }
+        if (s.lost && document.pointerLockElement === canvas)
+          document.exitPointerLock();
         if (prev.chapter !== s.chapter) storeLog(s.chapter);
         if (prev.time > s.time) {
           camera(0);

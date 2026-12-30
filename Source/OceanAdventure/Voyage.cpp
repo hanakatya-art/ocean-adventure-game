@@ -445,6 +445,7 @@ void Voyage::command(int destination)
     trip.fishTime = 0;
     crew.manned = crew.destination = Walk;
     crew.tool = EmptyHands;
+    crew.nextCut = false;
     crew.scoped = false;
     crew.swing = 0;
     crew.momentum = {};
@@ -591,6 +592,11 @@ void Voyage::walk(int held, Vec viewForward)
     crew.work = 0;
     trimSails(crew.manned == Sheets ? lat : 0.);
     crew.powder = ShiftToward(crew.powder, 0., H);
+    // The flintlock gives a short impulse. The wrist yields first and then
+    // pulls back through the firing line before settling.
+    crew.pistolRate -= H * (315. * crew.pistolKick + 20. * crew.pistolRate);
+    crew.pistolKick += H * crew.pistolRate;
+    if (std::abs(crew.pistolKick) + std::abs(crew.pistolRate) < .0001) crew.pistolKick = crew.pistolRate = 0.;
     // Damped compression on contact, then the knees straighten over a few frames.
     crew.landSpeed -= H * (375. * crew.landing + 28. * crew.landSpeed);
     crew.landing = Clamp(crew.landing + H * crew.landSpeed, 0., 1.);
@@ -735,25 +741,45 @@ void Voyage::mend()
     }
 }
 
+namespace
+{
+// The visible weapon and its swept edge use the same master pose. Each cut
+// has anticipation, a weighted arc through the target and a return to guard.
+Pose Blade(const Sailor &c, double t)
+{
+    const double raise = Ease(0., .25, t), cut = Ease(.24, .67, t);
+    const double active = raise * (1. - Ease(.675, 1., t));
+    const double sweep = 2. * cut - 1.;
+    const double through = 4. * cut * (1. - cut);
+    const double sideways = c.cut == 1 ? -sweep : sweep;
+    const double arc = c.cut == 2 ? 1.40 : c.cut == 1 ? 1.72 : 1.86;
+    const double pitch = c.cut == 2 ? .20 + .71 * sweep : c.cut == 1 ? .21 - .55 * sweep : .18 - .13 * sweep;
+    const double twist = c.cut == 2 ? -.76 : c.cut == 1 ? 1.14 : -1.26;
+    const double sight = Clamp(c.aimPitch, -.65, .65);
+    Pose pose{{.313, -.343, .91 + .105 * sight}, -.105, .941 + .71 * sight, .12};
+    const Vec hand{.234 + .157 * through + .056 * sideways, -.315 + .232 * sideways,
+                   .889 + .071 * through + .164 * (pitch - .18)};
+    pose.p = pose.p + (hand - pose.p) * active;
+    pose.yaw += (sideways * arc - pose.yaw) * active;
+    pose.pitch += (pitch + .34 * Clamp(c.aimPitch, -.48, .61) - pose.pitch) * active;
+    pose.roll += (twist + .31 * sweep - pose.roll) * active;
+    return pose;
+}
+} // namespace
 Pose Voyage::handTool() const
 {
-    if (crew.tool == Cutlass)
-    {
-        double t = crew.swing > 0. ? 1. - crew.swing / SwingSeconds : 0.;
-        double windup = Ease(0., .23, t), cut = Ease(.22, .64, t), hold = 1. - Ease(.66, 1., t);
-        double sweep = (2. * cut - windup) * hold, extend = std::sin(Pi * cut) * hold;
-        return {{.26 + .135 * extend, -.375 + .18 * sweep, .72 + .17 * windup * hold - .2 * sweep},
-                -.29 + 1.41 * sweep + .42 * extend,
-                .72 - .68 * windup * hold - .47 * sweep,
-                .46 * sweep};
-    }
+    if (crew.tool == Cutlass) return Blade(crew, crew.cutPhase());
     if (crew.tool == Flintlock)
     {
-        double age = PistolSeconds - crew.powder, k = (1. - Ease(0, .26, age)) * .48,
-               r = Ease(.27, .65, age) * (1. - Ease(1.86, PistolSeconds, age));
-        return {{.36 - .17 * k - .145 * r, -.32, .865 + .08 * k - .18 * r},
-                -.34 * r,
-                crew.aimPitch + k + .76 * r};
+        const double age = PistolSeconds - crew.powder, k = crew.pistolKick,
+                     lower = Ease(.23, .73, age) * (1. - Ease(1.88, PistolSeconds, age)),
+                     load = Ease(.64, 1.04, age) * (1. - Ease(1.46, 1.91, age));
+        const double breath = std::sin(2.43 * clock);
+        return {{.355 - .124 * k - .148 * lower, -.302 + .115 * lower - .031 * k,
+                 .985 + .047 * k - .236 * lower + .052 * load + .006 * breath},
+                -.29 * lower - .044 * k,
+                crew.aimPitch * (1. - lower) + .46 * k + .89 * lower - .28 * load + .005 * breath,
+                -.082 * k - .42 * lower + .17 * load};
     }
     if (!crew.scoped) return {{.297, -.32, .791}, 1.4, .12};
     return {{.425, -.158, 1.404}, 0, crew.aimPitch};
@@ -803,22 +829,36 @@ void Voyage::toolHit(int hit, Vec point, double harm)
     else
         burst(Spark, point, {0, 0, .32}, 5);
 }
+void Voyage::beginCut()
+{
+    crew.cut = swings++ % 3;
+    crew.swing = crew.cutDuration();
+    crew.bladeHit = crew.nextCut = false;
+}
 void Voyage::swingBlade()
 {
-    double t = 1. - crew.swing / SwingSeconds;
-    if (!crew.bladeHit && t >= .22 && t <= .66)
+    const double from = crew.cutPhase();
+    crew.swing = ShiftToward(crew.swing, 0., H);
+    const double to = 1. - crew.swing / crew.cutDuration();
+    if (!crew.bladeHit && to >= .24 && from < .67)
     {
-        Pose hand = handTool(), avatar{crew.foot, crew.facing};
-        auto blade = [&](Vec p) { return ship.pose.global(avatar.global(hand.global(p))); };
-        Vec point;
-        int hit = toolTrace(blade({.13, 0, 0}), blade({1.25, 0, .085}), point);
-        if (hit != Miss)
+        const Pose avatar{crew.foot, crew.facing};
+        // Subdivide by tip travel. At the fastest part of a cut the tip can
+        // move more than 40 cm in a single simulation tick.
+        const int n = 1 + int(std::abs(Blade(crew, to).yaw - Blade(crew, from).yaw) * 1.6 / .055);
+        for (int i = 1; i <= n; ++i)
         {
+            const Pose hand = Blade(crew, from + (to - from) * double(i) / n);
+            auto blade = [&](Vec p) { return ship.pose.global(avatar.global(hand.global(p))); };
+            Vec point;
+            int hit = toolTrace(blade({.13, 0, 0}), blade({1.25, 0, .085}), point);
+            if (hit == Miss) continue;
             toolHit(hit, point, 3.);
             crew.bladeHit = true;
+            break;
         }
     }
-    crew.swing = ShiftToward(crew.swing, 0., H);
+    if (crew.swing <= 0. && crew.nextCut) beginCut();
 }
 void Voyage::wield(int pressed, Vec viewForward, Vec viewEye)
 {
@@ -832,6 +872,7 @@ void Voyage::wield(int pressed, Vec viewForward, Vec viewEye)
         Tool next = (pressed & EquipBlade) ? Cutlass : (pressed & EquipPistol) ? Flintlock : Spyglass;
         bool putAway = crew.tool == next;
         if (crew.manned != Walk || crew.destination != Walk) command(Walk);
+        crew.nextCut = false;
         crew.tool = putAway ? EmptyHands : next;
         crew.scoped = crew.tool == Spyglass;
         crew.swing = 0;
@@ -848,11 +889,9 @@ void Voyage::wield(int pressed, Vec viewForward, Vec viewEye)
     if (crew.tool == Cutlass)
     {
         if (crew.swing <= 0.)
-        {
-            ++swings;
-            crew.swing = SwingSeconds;
-            crew.bladeHit = false;
-        }
+            beginCut();
+        else if (crew.cutPhase() >= .49)
+            crew.nextCut = true;
         return;
     }
     if (crew.powder > 0.)
@@ -878,10 +917,22 @@ void Voyage::wield(int pressed, Vec viewForward, Vec viewEye)
     }
     ++pistolShots;
     crew.powder = PistolSeconds;
+    crew.pistolRate = 36.;
     muzzle = barrel;
     flash = .4;
-    burst(Smoke, barrel, ray, 3);
-    burst(Ember, barrel, ray, 5);
+    // A short muzzle flare followed by powder smoke. The shot has much
+    // less charge than the ship's guns and inherits the vessel's motion.
+    for (int i = 0; i < 11; ++i)
+    {
+        const Vec jet = ship.velocity + ray * (1.3 + 2.1 * random());
+        const Vec scatter{random() - .5, random() - .5, random() - .5};
+        if (i < 4)
+            particle(Smoke, barrel + scatter * .09, jet + scatter * .8 + Vec{0, 0, .39},
+                     .105 + .12 * random(), .68 + .59 * random());
+        else
+            particle(Ember, barrel + scatter * .036, jet + ray * 3. + scatter * 4.7, .013 + .022 * random(),
+                     .085 + .125 * random());
+    }
     notify(PistolFired, .65);
     Vec point;
     int hit = toolTrace(barrel, barrel + ray * range, point);

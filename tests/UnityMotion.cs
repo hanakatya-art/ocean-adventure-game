@@ -29,6 +29,24 @@ static class UnityMotion
             weather = new Climate(reader);
         }
         Expect(s.Atlas[0] == 50000 && s.Names[s.Number("loopNode")] == "RescueLoop", "map and crew");
+        var eyes = new Orbit { Mode = Orbit.Eyes, Zoom = 1 };
+        for (int cut = 0; cut < 3; cut++)
+        {
+            Tick(.16, Keys.None, Keys.Attack | (cut == 0 ? Keys.Sword : Keys.None));
+            s.Read(eyes);
+            Expect(s.Number("cut") == cut && s["cutPhase"] > 0 && s["cutPhase"] < .4f, "blade phase");
+            Expect(s.Is("firstPerson") && s.Data[s.Part(1) + 6] == 0 && s.Data[s.Part(9) + 6] > 0, "hands");
+            Tick(.4);
+            Tick(.24);
+        }
+        Tick(.06, Keys.None, Keys.Pistol | Keys.Attack);
+        s.Read(eyes);
+        Expect(s["pistolKick"] > .65f, "kick");
+        s.Read(Orbit.Home);
+        Expect(!s.Is("firstPerson") && s.Data[s.Part(1) + 6] > 0, "restore chase view");
+        Tick(.46);
+        Expect(Math.Abs(s["pistolKick"]) < .06f, "recover");
+        s.Reset(0);
         Tick(.4, Keys.Forward | Keys.Run, Keys.Forward);
         Tick(.5, Keys.Forward | Keys.Run, Keys.Action);
         Expect(s.Location == Passage.Jump, "jump");
@@ -61,7 +79,8 @@ static class UnityMotion
         source[1] = source[source.Length - 2] = 12;
         s.Shape(0, source, target);
         Expect(target[1] == target[target.Length - 2] && source[1] == 12 && target[1] != 12, "cloth chunks");
-        Console.WriteLine("C# and desktop plugin: {0} rig nodes, jumping, swimming, rope, recovery and furling OK",
+        Console.WriteLine("C# and desktop plugin: {0} nodes, both views, cuts, kick, jumping, swimming, " +
+                          "rescue and furling OK",
                           s.Names.Length);
     }
 }

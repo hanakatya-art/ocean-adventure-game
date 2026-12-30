@@ -53,6 +53,25 @@ for (const [name, n] of [
   i += n;
 }
 assert.equal(props.size, 0, "unbound equipment");
+const eyes = { ...view, mode: 9 };
+for (let cut = 0; cut < 3; cut++) {
+  tick(0.16, 0, 8192 | (cut ? 0 : 1024));
+  const first = game.read(eyes);
+  assert.equal(first.cut, cut);
+  assert(first.cutPhase > 0 && first.cutPhase < 0.4);
+  assert.equal(first.firstPerson, 1);
+  assert.equal(first.parts[1][6], 0);
+  assert(first.parts[9][6] > 0);
+  tick(0.4);
+  tick(0.24);
+}
+tick(0.06, 0, 2048 | 8192);
+assert(game.read(eyes).pistolKick > 0.65);
+assert.equal(game.read(view).firstPerson, 0);
+assert(game.read(view).parts[1][6] > 0);
+tick(0.46);
+assert(Math.abs(game.read(eyes).pistolKick) < 0.06);
+game.reset();
 assert.equal(tick(0.25, 129, 1).sprint > 0, true);
 s = tick(0.4, 0, 16);
 assert.equal(s.airborne, 1);
@@ -67,6 +86,9 @@ assert.equal(s.hp, 100);
 s = tick(0.2, 0, 0, 4);
 for (let i = 0; i < 10 && s.station < 0; i++) s = tick(0.25);
 assert.equal(s.station, 4);
+assert.equal(game.read(eyes).station, 4);
+assert.equal(game.read(eyes).firstPerson, 1);
+s = game.read(view);
 assert.equal(s.impact, 4);
 s = tick(0.05, 0, 16);
 assert.equal(s.shots.length, 1);

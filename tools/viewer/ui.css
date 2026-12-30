@@ -376,7 +376,6 @@ h3 {
   min-width: 90px;
 }
 #views button:last-child {
-  grid-column: 1 / -1;
   color: #ffd691;
 }
 #enemyTag {
@@ -1066,7 +1065,7 @@ button.primary kbd {
   top: 50%;
   width: 24px;
   height: 24px;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(calc(1 + var(--kick, 0) * 0.58));
   filter: drop-shadow(0 1px 2px #000);
   background: radial-gradient(
     circle at center,
@@ -1075,6 +1074,17 @@ button.primary kbd {
     #ffffffd4 5.6px 6.5px,
     transparent 7px
   );
+}
+#reticle.small {
+  width: 5px;
+  height: 5px;
+  background: #fffae2;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #071926a8;
+}
+#reticle.small::before,
+#reticle.small::after {
+  display: none;
 }
 #reticle:before,
 #reticle:after {
@@ -1251,6 +1261,14 @@ button.primary kbd {
 .chart-actions button.selected {
   background: var(--gold);
   color: var(--ink);
+}
+#ui.eyeGear :is(#deck, #equipment, #walkHint, #sideHint, #telemetry) {
+  display: none;
+}
+#ui.eyeGear #bottom {
+  left: var(--edge);
+  transform: none;
+  align-items: flex-start;
 }
 #ui.looking :is(.hull, #telemetry, #deck, #walkHint, #sideHint, #goal) {
   display: none;

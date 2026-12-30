@@ -1,5 +1,6 @@
 #include "DeckRig.h"
 #include "SailCloth.h"
+#include <initializer_list>
 
 namespace FirstSea
 {
@@ -185,6 +186,14 @@ void DeckRig::equipped(const Voyage &v)
         return;
     }
     Grip(limbs[9], limbs[3], limbs[0], -1., tool.p);
+    if (c.tool == Cutlass && c.swing > 0.)
+    {
+        // Let the free arm counterbalance the hips as the blade changes side.
+        const double t = c.cutPhase();
+        const double weight = Ease(0., .25, t) * (1. - Ease(.675, 1., t));
+        const Vec counter{-.144 * tool.yaw, .485, .815 + .122 * std::sin(t * Pi)};
+        Grip(limbs[8], limbs[2], limbs[0], 1., counter, weight);
+    }
     if (c.tool == Flintlock && c.powder > .33 && c.powder < 2.1)
     {
         double reload = Ease(.33, .60, c.powder) * (1. - Ease(1.74, 2.1, c.powder));
@@ -198,11 +207,14 @@ void DeckRig::deckhand(const Voyage &v)
     double stride = c.moving * (1. - c.airBlend), run = c.sprint * stride;
     double swing = std::sin(c.gait) * stride, pulse = std::sin(t * 2.45);
     double jump = c.airBlend * (.54 + .46 * Ease(5., .1, std::abs(c.vertical)));
-    double slash = c.swing > 0. ? .24 * (v.handTool().yaw + .29) : 0.;
+    const double slash = c.swing > 0. ? .302 * (v.handTool().yaw + .105) : 0.;
+    const double strike = Ease(.10, .48, c.cutPhase()) * (1. - Ease(.52, .94, c.cutPhase()));
+    const double recoil = c.tool == Flintlock ? c.pistolKick : 0.;
     int station = c.manned;
     bool working = station >= 0;
-    double drop = .094 * c.landing;
+    double drop = .094 * c.landing + .05 * strike;
     double lean = .094 * c.actionBlend + .076 * stride + .156 * run + .13 * jump + .18 * c.landing;
+    lean += .184 * strike - .152 * recoil;
     body = {c.foot, c.facing};
     const double bounce = (.042 + .031 * run) * swing * swing;
     body.p.z += .006 + bounce + c.stepLift;
@@ -211,7 +223,8 @@ void DeckRig::deckhand(const Voyage &v)
     limbs[0].p.z += .012 * pulse - drop;
     limbs[1] = Pivot({0, 0, 1.057}, .063 * swing + .064 * std::sin(t * 1.8), -.23 * lean + .024 * pulse,
                      .043 * swing);
-    limbs[1].yaw += .21 * c.turnLean;
+    limbs[1].yaw += .21 * c.turnLean + .23 * slash;
+    limbs[1].pitch += .048 * recoil;
     limbs[1].p = limbs[1].p +
                  Vec{lean * .46, .067 * c.turnLean, .014 * pulse - lean * lean * .26 - drop - .38 * bounce};
     for (int i = 0; i < 2; i++)
@@ -524,13 +537,81 @@ void DeckRig::evaluate(const Voyage &v)
     angler(v);
     lifesaving(v);
 }
+void DeckRig::atEyeLevel(const Voyage &v, const View &view)
+{
+    if (!view.firstPerson) return;
+    // Only cull geometry enclosing the lens. Hands, tools, boots and scenery
+    // are still the same posed meshes, with the same contacts as in chase view.
+    for (int i : {0, 1, 6, 7})
+        limbs[i] = Hidden();
+    if (v.crew.manned == Walk && !v.outside() && v.crew.tool == EmptyHands)
+    {
+        const Vec dir = view.focus - view.eye;
+        body.yaw = std::atan2(dir.y, dir.x) - v.ship.pose.yaw;
+    }
+}
+
+namespace
+{
+View CrewEyes(const Voyage &v, double pan, double tilt, double zoom)
+{
+    const Sailor &c = v.crew;
+    const Pose &ship = v.ship.pose;
+    const Lifeline &r = v.line;
+    const bool swimming = r.state == Swimming, climbing = r.state == Climbing;
+    const bool station = c.manned >= Wheel;
+    const bool gun = c.manned >= FirstGun && c.manned < StationCount;
+    const bool pistol = c.tool == Flintlock;
+    const double kick = pistol ? c.pistolKick : 0.;
+    const double heading = ship.yaw;
+    double yaw = (v.outside() && !climbing ? r.headingAtExit : heading) + pan +
+                 (station || climbing ? c.facing : std::atan2(2.83, 4.15));
+    double pitch = -(pistol || c.scoped ? .042 : .135) - tilt;
+    if (gun)
+        pitch = v.elevation[c.manned - FirstGun] - .089 - tilt;
+    else if (c.manned == Hatch)
+        pitch = (c.below ? .51 : -.67) - tilt;
+    else if (climbing)
+        pitch = .59 * (1. - Ease(.68, 1., r.pull)) - tilt;
+    else if (station)
+        pitch = (c.manned == Wheel ? -.16 : c.manned == Sheets ? .33 : -.42) - tilt;
+    // Keep the horizon level. Filter out the large foot excursion on steps
+    // and use small, speed-dependent head motion without steering the player.
+    const double stride = c.moving * (1. - c.airBlend) * (pistol || c.scoped ? .18 : 1.);
+    const double bob = (.013 + .007 * c.sprint) * std::cos(2. * c.gait) * stride;
+    const double sway = .019 * std::sin(c.gait) * stride;
+    const double eyeHeight = 1.414 + bob + c.stepLift - .079 * c.landing;
+    Vec eye = ship.global(c.foot + Vec{0, 0, eyeHeight});
+    if (v.outside() && !climbing)
+    {
+        eye = r.position + Vec{0, 0, eyeHeight};
+        if (swimming)
+        {
+            eye.z = v.surface(r.position) + .398 + .054 * std::sin(2. * r.stroke) +
+                    .83 * (1. - Ease(0., .245, r.elapsed));
+            pitch += .055;
+        }
+    }
+    if (gun) eye = eye - ship.vector(Forward(c.facing) * (.29 * v.kick(c.manned - FirstGun)));
+    if (!v.inside() && c.manned != Hatch && !c.below) eye.z = Clamp(eye.z, v.surface(eye) + .205, 1600.);
+    eye = eye + Forward(yaw).left() * sway;
+    yaw -= .009 * kick;
+    pitch = Clamp(pitch + .064 * kick + .009 * std::sin(31. * v.clock) * v.ship.shudder, -1.39, 1.38);
+    const Vec ray = Forward(yaw) * std::cos(pitch) + Vec{0, 0, std::sin(pitch)};
+    double fov = c.scoped
+                     ? 2. * std::atan(std::tan(24. * Rad) * zoom / 4.5) / Rad
+                     : Clamp((pistol ? 66. : 73.) + (zoom - 1.) * 26. + 3. * stride * c.sprint, 54., 88.);
+    return {eye, eye + ray * 12., fov, .78, true};
+}
+} // namespace
 View DeckView(const Voyage &v, int mode, double azimuth, double elevation, double zoom)
 {
     const Sailor &c = v.crew;
     const Pose &b = v.ship.pose;
     Vec centre = c.foot + Vec{.30, 0, 1.07}, offset{-4.15, -2.83, 2.23};
     double fov = 48.;
-    bool close = mode == 0 && !v.ship.lost();
+    const bool close = (mode == 0 || mode == EyesMode) && !v.ship.lost();
+    if (close && mode == EyesMode && v.trip.survey <= 0.) return CrewEyes(v, azimuth, elevation, zoom);
     double minAspect = close ? .74 : mode == 8 ? .90 : mode == 6 ? .91 : mode < 3 || mode >= 7 ? 1.05 : 1.45;
     if (close && v.outside())
     {
@@ -641,6 +722,11 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     if (close && (c.scoped || c.tool == Flintlock))
     {
         double yaw = b.yaw + std::atan2(2.83, 4.15) + azimuth, pitch = Clamp(-.042 - elevation, -.85, .68);
+        if (c.tool == Flintlock)
+        {
+            pitch += .048 * c.pistolKick;
+            yaw -= .008 * c.pistolKick;
+        }
         Vec flat = Forward(yaw), ray = flat * std::cos(pitch) + Vec{0, 0, std::sin(pitch)};
         Vec eye = b.global(c.foot + Vec{0, 0, c.scoped ? 1.43 : 1.29});
         if (c.scoped)
@@ -648,7 +734,7 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
             Vec lens = eye + ray * .46 - flat.left() * .16;
             return {lens, lens + ray * 35., 2. * std::atan(std::tan(24. * Rad) * zoom / 4.5) / Rad, .6};
         }
-        Vec shoulder = eye - flat.left() * .76 - ray * (2.11 * zoom);
+        Vec shoulder = eye - flat.left() * .76 - ray * (2.11 * zoom + .058 * c.pistolKick);
         return {shoulder, shoulder + ray * 12., 48., .87};
     }
     if (close && c.manned == Angling)
