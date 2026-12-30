@@ -13,6 +13,7 @@ constexpr int ShotCount = 12, ParticleCount = 256, AimCount = 48, StationCount =
 constexpr double UseRadius = .60, TraverseLimit = 55. * Rad, TraverseRate = 6. * Rad,
                  ElevationRate = 10. * Rad;
 constexpr double MaxStep = .265, JumpSpeed = 4.38;
+constexpr double GunTravel = .29, ReloadSeconds = 3.8;
 constexpr double Gravity = 9.81, BallSpeed = 38., SwingSeconds = .62, PistolSeconds = 2.4,
                  RepairSeconds = 4.2;
 struct Vec
@@ -179,10 +180,15 @@ Vec IslandPoint(const Pose &group, Vec local);
 double HammerBeat(double t);
 bool Walkable(Vec p);
 
+struct FloatAxis
+{
+    double value = 0, rate = 0;
+};
 struct Actor
 {
     Pose pose{};
     Vec velocity;
+    FloatAxis heave, wavePitch, waveRoll;
     double turn = 0, health = 100, flooding = 0, sink = 0, pitch = 0, roll = 0, pitchRate = 0, rollRate = 0,
            shudder = 0;
     int holes = 0, lastWound = -1, patches = 0;
@@ -299,7 +305,7 @@ class Voyage
     double clock = 0, spin = 0, canvas = 0, canvasGoal = 0, rudder = 0, anchor = 0, anchorGoal = 0, drive = 0;
     double reload[6]{}, aim[6]{}, elevation[6]{};
     double warning = 0, enemyReload = 0, enemyYaw = 0, enemyPitch = 0, flash = 0, enemyFlash = 0;
-    int gun = -1, notice = Quiet, serial = 0, lastImpact = Miss, lastZone = -1;
+    int notice = Quiet, serial = 0, lastImpact = Miss, lastZone = -1;
     double messageTime = 0, lastDamage = 0, repairTime = 0, resetTime = 0, targetKick = 0;
     bool engaged = false;
     Vec lastPoint, locked, muzzle, enemyMuzzle;
@@ -341,10 +347,10 @@ class Voyage
     Pose carriagePose(int index, bool enemy = false) const;
     Pose gunPose(int index, bool enemy = false) const;
     Pose handTool() const;
-    double kick(int index) const { return index == gun ? recoil : 0.; }
+    double kick(int index, bool enemy = false) const;
 
   private:
-    double accumulator = 0, ramTimer = 0, boundaryTimer = 0, recoil = 0;
+    double accumulator = 0, ramTimer = 0, boundaryTimer = 0, enemyRunout = 0;
     unsigned seed = 1341;
     bool resetHeld = false;
     int following = Walk;

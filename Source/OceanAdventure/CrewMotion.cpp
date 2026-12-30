@@ -206,8 +206,13 @@ void Voyage::leaveShip(Vec step)
     line = {};
     line.state = OverRail;
     line.position = hull.global({step.x, step.y, c.foot.z});
-    const Vec run = hull.vector(c.momentum).flat();
-    line.velocity = ship.velocity + run + Vec{0, 0, c.airborne ? c.vertical : 2.42};
+    // Carry the local velocity at this rail into free flight, including
+    // yaw, heave and the vertical motion of a rolling or pitching deck.
+    const Vec run = hull.vector(c.momentum);
+    const Vec rotation = (line.position - hull.p).left() * ship.turn;
+    const double rise = ship.heave.rate + step.x * (ship.wavePitch.rate + ship.pitchRate) +
+                        step.y * (ship.waveRoll.rate + ship.rollRate);
+    line.velocity = ship.velocity + rotation + run + Vec{0, 0, rise + (c.airborne ? c.vertical : 0.)};
     line.heading = run.length() > .1 ? std::atan2(run.y, run.x) : hull.yaw + c.facing;
     line.headingAtExit = hull.yaw;
     line.range = 100.;
@@ -423,11 +428,13 @@ void Voyage::moveOutside(int held, Vec viewForward)
         {
             r.state = Swimming;
             r.elapsed = 0.;
-            r.velocity = r.velocity.flat() * .46;
+            const double impact = Ease(1.6, 8.2, -r.velocity.z);
+            r.velocity = r.velocity.flat() * (.58 - .19 * impact);
             crew.airborne = false;
             crew.vertical = 0;
             ++waterEvents;
-            burst(Foam, {r.position.x, r.position.y, water}, {0, 0, 1}, 27);
+            burst(Foam, {r.position.x, r.position.y, water},
+                  r.velocity.flat() * .09 + Vec{0, 0, .25 + .8 * impact}, 9 + int(19 * impact));
             notify(SplashDown, 1.2);
         }
     }

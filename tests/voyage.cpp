@@ -269,7 +269,18 @@ void meleeAndEyes()
     wait(v, 184);
     View hold = DeckView(v, EyesMode, 0., 0., 1.);
     assert(v.inside() && hold.firstPerson && v.ship.pose.local(hold.eye).z < 1.2);
-    std::puts("Three swept blade arcs, buffered attack, flintlock recoil and playable eye-level camera OK");
+    // A point-blank shot cannot spawn beyond the centre mast. Harmless
+    // splinters give feedback without damaging our own vessel.
+    auto blocked = fresh();
+    blocked.crew.foot = {-1.60, .19, Deck(-1.6, .19)};
+    blocked.advance(0., 0, EquipPistol | Strike, Walk, {1, 0, 0});
+    assert(blocked.ship.pose.local(blocked.muzzle).x < -1.08);
+    assert(blocked.ship.health == 100 && !blocked.ship.holes && !blocked.waterEvents);
+    int chips = 0;
+    for (auto p : blocked.pieces)
+        chips += p.type == Chip && p.life > 0.;
+    assert(chips > 0);
+    std::puts("Three swept blade arcs, buffered attack, pistol recoil, solid mast and eye-level camera OK");
 }
 
 void controls()
@@ -600,6 +611,63 @@ void firstVoyage()
     assert(v.trip.chapter == FindShoal && v.trip.capacity() == 3);
     std::puts("First voyage: hunger, fishing, chart, anchor, three bells, cooler and restart OK");
 }
+void hullMotion()
+{
+    auto v = fresh();
+    v.wind = {0, 0, 0, 0};
+    v.reset();
+    v.wind = {3.35, 38., 1., 1.08};
+    wait(v, 1);
+    assert(std::abs(v.ship.pose.p.z) < .045 && std::abs(v.ship.pose.roll) < .01 &&
+           std::abs(v.ship.pose.pitch) < .01);
+    double maxHeave = 0., maxRoll = 0.;
+    for (int i = 0; i < 480; ++i)
+    {
+        const Pose last = v.ship.pose;
+        wait(v, 1);
+        const Pose now = v.ship.pose;
+        assert(std::abs(now.p.z - last.p.z) < .12 && std::abs(now.roll - last.roll) < .03);
+        if (std::abs(now.p.z) > maxHeave) maxHeave = std::abs(now.p.z);
+        if (std::abs(now.roll) > maxRoll) maxRoll = std::abs(now.roll);
+    }
+    assert(maxHeave > .65 && maxRoll > .065);
+
+    // Slide into a parallel hull. The blow dissipates energy, including a
+    // portion of the tangential speed. Damage is counted once, not per tick.
+    auto contact = fresh();
+    contact.wind = {0, 0, 0, 0};
+    contact.reset();
+    contact.pirate.pose.p = {0, 6.50, 0};
+    contact.ship.velocity = {2.35, 3., 0};
+    wait(contact, 1);
+    assert(contact.ship.velocity.x > 0 && contact.ship.velocity.x < 2.2 && contact.ship.velocity.y < 0);
+    assert(contact.ship.velocity.length() < 2.5 && contact.hitEvents == 2);
+    wait(contact, 8);
+    assert(contact.hitEvents == 2);
+
+    // At a moving rail, walking off must not supply an automatic upward jump.
+    auto edge = fresh();
+    edge.wind = {0, 0, 0, 0};
+    edge.reset();
+    edge.ship.velocity = {3., 0., 0.};
+    edge.ship.turn = .1;
+    edge.crew.foot = {-1.45, Beam(-1.45) - .008, Deck(-1.45, 2.)};
+    wait(edge, 1, Up, {0, 1});
+    assert(edge.line.state == OverRail && edge.line.velocity.z < 0.);
+    assert(edge.line.velocity.x > 2.54 && edge.line.velocity.x < 2.81);
+
+    auto drift = fresh();
+    drift.wind = {0, 0, 0, .6};
+    drift.reset();
+    auto &wood = drift.pieces[0];
+    wood.type = Chip;
+    wood.life = wood.duration = 2.;
+    wood.p.z = -.04;
+    wood.velocity.z = -3.;
+    wait(drift, 48);
+    assert(wood.p.flat().length() > .2 && std::abs(wood.p.z - .013) < .01 && std::abs(wood.velocity.z) < .04);
+    std::puts("Inertial swell, glancing collision, moving rail and floating wood OK");
+}
 void gunnery()
 {
     for (int i = 0; i < 6; i++)
@@ -618,6 +686,31 @@ void gunnery()
             Vec paw = rig.body.global(rig.limbs[2 + hand].global({.136, side * .397, .526}));
             assert((grip - paw).length() < .001);
         }
+        const Vec pivot = GunPivot(i);
+        const double side = i < 3 ? 1. : -1.;
+        const Vec direction = rig.gear[CarriageStart + i].vector({0, side, 0});
+        const double wheel = rig.gear[TruckStart + 4 * i].roll;
+        v.advance(0., 0, Act);
+        assert(v.kick(i) == 0.);
+        wait(v, 2);
+        assert(v.kick(i) > 0. && v.kick(i) < .78);
+        wait(v, 7);
+        rig.evaluate(v);
+        const Vec axle = rig.gear[CarriageStart + i].global(pivot);
+        // The breeching rope arrests the entire gun, not just the barrel.
+        assert((pivot - axle).dot(direction) > .27 && std::abs(pivot.z - axle.z) < .001);
+        assert((rig.gear[BarrelStart + i].global(pivot) - axle).length() < .001);
+        assert((rig.gear[TruckStart + 4 * i].roll - wheel) * side > 1.2);
+        assert(v.kick((i + 1) % 6) == 0.);
+        for (int hand = 0; hand < 2; ++hand)
+        {
+            const double handSide = hand ? -1. : 1.;
+            Vec handle = rig.gear[CarriageStart + i].global(GunGrip(i, handSide));
+            Vec paw = rig.body.global(rig.limbs[2 + hand].global({.136, handSide * .397, .526}));
+            assert((handle - paw).length() < .001);
+        }
+        wait(v, 60);
+        assert((v.carriagePose(i).global(pivot) - pivot).length() < .001 && v.reload[i] > 0.);
     }
     auto v = fresh();
     use(v, FirstGun + 1);
@@ -663,5 +756,6 @@ int main(int argc, char **)
     clothTest();
     holdTest();
     firstVoyage();
+    hullMotion();
     gunnery();
 }

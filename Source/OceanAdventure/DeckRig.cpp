@@ -53,11 +53,13 @@ void Grip(Pose &upper, Pose &lower, const Pose &coat, double side, Vec target, d
 }
 void RollTrucks(Pose *wheels, const Pose &carriage, int g)
 {
+    const Vec pivot = GunPivot(g);
+    const double travel = (carriage.global(pivot) - pivot).dot(carriage.vector({0, 1, 0}));
     for (int i = 0; i < 4; ++i)
     {
         Vec centre = TruckCentre(g, i);
-        double lever = centre.x - GunPivot(g).x;
-        Pose wheel{{}, carriage.yaw, 0, -lever * carriage.yaw / .216};
+        double lever = centre.x - pivot.x;
+        Pose wheel{{}, carriage.yaw, 0, -(lever * carriage.yaw + travel) / .216};
         wheel.p = carriage.global(centre) - wheel.vector(centre);
         wheels[i] = wheel;
     }
@@ -87,7 +89,7 @@ void DeckRig::gunner(const Voyage &v, int gun, double reach)
     double brace = reach * .108 + weight * (.031 + .116 * shove), kick = v.kick(gun),
            lift = .012 * std::sin(v.clock * 2.5) + .01 * c.work;
     body = {c.foot + Vec{0, 0, .006}, c.facing};
-    body.p = body.p - body.vector({.29 * kick, 0, 0});
+    body.p = body.p - body.vector({GunTravel * kick, 0, 0});
     limbs[0] = Pivot({0, 0, .49}, twist, -brace + .12 * kick, -.12 * shift);
     limbs[0].p = limbs[0].p + Vec{-.026 * weight, .075 * shift, lift - drop};
     Vec neck{0, 0, 1.057}, collar = limbs[0].global(neck) - neck;
@@ -107,7 +109,7 @@ void DeckRig::gunner(const Voyage &v, int gun, double reach)
     for (int i = 0; i < 2; ++i)
     {
         double side = i ? -1. : 1.;
-        Vec target = body.local(gear[CarriageStart + gun].global(GunGrip(gun, side))) - Vec{.32 * kick, 0, 0};
+        Vec target = body.local(gear[CarriageStart + gun].global(GunGrip(gun, side)));
         Grip(limbs[8 + i], limbs[2 + i], limbs[0], side, target, reach);
         double stride = c.pushPhase - .5 * std::sin(phase) / (2. * Pi) + i * .5;
         if (stride >= 1.) stride -= 1.;
@@ -592,7 +594,7 @@ View CrewEyes(const Voyage &v, double pan, double tilt, double zoom)
             pitch += .055;
         }
     }
-    if (gun) eye = eye - ship.vector(Forward(c.facing) * (.29 * v.kick(c.manned - FirstGun)));
+    if (gun) eye = eye - ship.vector(Forward(c.facing) * (GunTravel * v.kick(c.manned - FirstGun)));
     if (!v.inside() && c.manned != Hatch && !c.below) eye.z = Clamp(eye.z, v.surface(eye) + .205, 1600.);
     eye = eye + Forward(yaw).left() * sway;
     yaw -= .009 * kick;
@@ -847,9 +849,13 @@ View DeckView(const Voyage &v, int mode, double azimuth, double elevation, doubl
     double tilt =
         Clamp(std::atan2(offset.z, offset.flat().length()) + elevation, mode == 8 ? -.55 : -.1, 1.48);
     Vec eye = aim + (Forward(angle) * std::cos(tilt) + Vec{0, 0, std::sin(tilt)}) * (offset.length() * zoom);
-    double bump = v.ship.shudder * .13 + v.flash * .045;
-    eye.z += bump * std::sin(66 * v.clock);
-    eye.y += bump * std::sin(87 * v.clock);
+    // Keep the jolt local to the ship. A distant chart should stay steady.
+    if (mode < 3 || mode == 7 || mode == 8)
+    {
+        const double bump = v.ship.shudder * v.ship.shudder * .105 + v.flash * .037;
+        eye = eye + Forward(yaw).left() * (bump * std::sin(27. * v.clock));
+        eye.z += bump * std::sin(21. * v.clock);
+    }
     eye.z = Clamp(eye.z, v.surface(eye) + 1.25, 1500);
     return {eye, aim, fov, minAspect};
 }

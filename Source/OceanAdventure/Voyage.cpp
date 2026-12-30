@@ -31,6 +31,7 @@ namespace
 {
 constexpr double GunX[] = {-2.8, 1.38, 5.52};
 constexpr double H = FixedDt;
+constexpr double GunReturn = .96;
 constexpr double Limits[] = {-10., -5.6, -1.2, 3.2, 7.62, 11.2};
 double ShiftToward(double x, double target, double step)
 {
@@ -122,6 +123,19 @@ bool CanWalk(Vec a, Vec b)
         if (disc({x, y}, 1.09) || disc({x, -y}, 1.09)) return false;
     }
     return true;
+}
+bool SolidTimber(Vec p)
+{
+    // The mast itself is solid, not the larger clearance used by the feet.
+    if (p.x < -10.1 || p.x > 11.16 || p.z < -1.91) return false;
+    if (std::abs(p.y) < .22)
+        for (double x : {-1.08, 5.56, -7.75})
+        {
+            const double radius = x == -1.08 ? .205 : .164;
+            const double dx = p.x - x;
+            if (dx * dx + p.y * p.y < radius * radius && p.z < (x == -1.08 ? 25. : 19.)) return true;
+        }
+    return p.z <= 5. && std::abs(p.y) <= Beam(p.x) && p.z <= Deck(p.x, p.y);
 }
 bool InsideHull(Vec p)
 {
@@ -792,7 +806,9 @@ int Voyage::toolTrace(Vec from, Vec to, Vec &point) const
     for (int i = 0; i <= count; ++i)
     {
         point = from + delta * (double(i) / count);
-        Vec p = bullseye.local(ship.pose.local(point));
+        const Vec local = ship.pose.local(point);
+        if (SolidTimber(local)) return Us;
+        const Vec p = bullseye.local(local);
         if (std::abs(p.x) <= .066 && p.y * p.y + p.z * p.z <= .445 * .445) return Practice;
         if (!pirate.lost() && InsideHull(pirate.pose.local(point))) return Them;
         if (point.z <= distance(point, 1)) return Coast;
@@ -811,6 +827,13 @@ void Voyage::toolHit(int hit, Vec point, double harm)
             engaged = true;
             enemyReload = 1.65;
         }
+    }
+    else if (hit == Us)
+    {
+        // Small arms leave splinters, not a cannon-sized leak in our hull.
+        for (int i = 0; i < 6; ++i)
+            particle(Chip, point, ship.velocity + Vec{random() * 2. - 1., random() * 2. - 1., random() * 1.5},
+                     .024 + .056 * random(), .38);
     }
     else if (hit == Practice)
     {
@@ -900,7 +923,12 @@ void Voyage::wield(int pressed, Vec viewForward, Vec viewEye)
         return;
     }
     Pose avatar{crew.foot, crew.facing}, weapon = handTool();
-    const Vec barrel = ship.pose.global(avatar.global(weapon.global({.5, 0, .086})));
+    Vec barrel = ship.pose.global(avatar.global(weapon.global({.5, 0, .086})));
+    // When pressed against a mast the muzzle can already be on the far
+    // side. Check the reach from Bori's chest before casting the free shot.
+    Vec point;
+    int hit = toolTrace(ship.pose.global(avatar.global({.05, -.09, 1.04})), barrel, point);
+    if (hit != Miss) barrel = point;
     Vec ray = ship.pose.vector(avatar.vector(weapon.vector({1, 0, 0})));
     // Two rays remove shoulder-camera parallax on a nearby target.
     constexpr double range = 85.;
@@ -934,8 +962,7 @@ void Voyage::wield(int pressed, Vec viewForward, Vec viewEye)
                      .085 + .125 * random());
     }
     notify(PistolFired, .65);
-    Vec point;
-    int hit = toolTrace(barrel, barrel + ray * range, point);
+    if (hit == Miss) hit = toolTrace(barrel, barrel + ray * range, point);
     toolHit(hit, point, 8.);
 }
 double Voyage::headway() const
@@ -1044,10 +1071,24 @@ void Voyage::resolveContacts()
         ship.pose.p = ship.pose.p + normal * (depth + .012);
         double approaching = -(ship.velocity + arm.left() * ship.turn).dot(normal);
         if (approaching <= 0) continue;
-        double leverage = arm.left().dot(normal);
-        double impulse = 1.36 * approaching / (1. + leverage * leverage / 40.);
-        ship.velocity = ship.velocity + normal * impulse;
-        ship.turn += leverage * impulse / 40.;
+        // Moment of inertia divided by mass (m^2). A glancing contact
+        // both turns the hull and scrubs some speed along the surface.
+        constexpr double radiusSquared = 40.;
+        auto massRatio = [&](Vec axis) {
+            const double lever = arm.left().dot(axis);
+            return 1. / (1. + lever * lever / radiusSquared);
+        };
+        auto apply = [&](Vec impulse) {
+            ship.velocity = ship.velocity + impulse;
+            ship.turn += arm.left().dot(impulse) / radiusSquared;
+        };
+        const double rebound = vessel ? .21 : .13;
+        const double impulse = (1. + rebound) * approaching * massRatio(normal);
+        apply(normal * impulse);
+        const Vec tangent = normal.left();
+        const double slip = (ship.velocity + arm.left() * ship.turn).dot(tangent);
+        const double friction = (vessel ? .16 : .29) * impulse;
+        apply(tangent * Clamp(-slip * massRatio(tangent), -friction, friction));
         if (approaching > 1.05 && ramTimer <= 0)
         {
             Vec point = ship.pose.p.flat() + arm;
@@ -1081,12 +1122,23 @@ void Voyage::floatActor(Actor &hull)
     Pose &pose = hull.pose;
     auto sample = [&](double x, double y) { return surface(pose.p + Rotate({x, y}, pose.yaw)); };
     const bool ours = &hull == &ship;
-    pose.p.z = (2 * sample(0, 0) + sample(-5, 0) + sample(5, 0)) * .25 -
-               hull.flooding * (1.42 + .55 * hull.flooding) - 30 * hull.sink * hull.sink;
-    pose.pitch = std::atan((sample(7, 0) - sample(-7, 0)) / 14.) * .92 + hull.pitch - .47 * hull.sink +
-                 (ours ? bilge.bow : 0.);
-    pose.roll = std::atan((sample(0, 2.8) - sample(0, -2.8)) / 5.6) * .75 - wind.cyclone * .067 + hull.roll -
-                hull.turn * .24 + .88 * hull.sink + (ours ? trim.heel + bilge.list : 0.);
+    // A moving hull follows the local water plane with finite acceleration.
+    // Filter the three axes separately. Impacts and flooding remain additive.
+    auto follow = [&](FloatAxis &axis, double target, double frequency) {
+        if (clock == 0.) axis.value = target;
+        const double accel = frequency * (frequency * (target - axis.value) - 1.52 * axis.rate);
+        axis.rate += H * accel;
+        axis.value += H * axis.rate;
+        return axis.value;
+    };
+    const double heave = (2. * sample(0, 0) + sample(-5, 0) + sample(5, 0)) * .25;
+    const double pitch = std::atan((sample(7, 0) - sample(-7, 0)) / 14.) * .92;
+    const double roll = std::atan((sample(0, 2.8) - sample(0, -2.8)) / 5.6) * .75 - wind.cyclone * .067 -
+                        hull.turn * .24 + (ours ? trim.heel : 0.);
+    pose.p.z = follow(hull.heave, heave, 6.2) - hull.flooding * (1.42 + .55 * hull.flooding) -
+               30 * hull.sink * hull.sink;
+    pose.pitch = follow(hull.wavePitch, pitch, 4.7) + hull.pitch - .47 * hull.sink + (ours ? bilge.bow : 0.);
+    pose.roll = follow(hull.waveRoll, roll, 4.) + hull.roll + .88 * hull.sink + (ours ? bilge.list : 0.);
     if (hull.sink > 0. && hull.sink < .85) foundering(hull);
 }
 void Voyage::foundering(const Actor &hull)
@@ -1160,24 +1212,35 @@ void Voyage::damage(Actor &hull, Vec at, double amount, bool ram)
     }
     if (&hull == &ship)
     {
-        ship.velocity = ship.velocity - out.flat() * (ram ? .35 : .73);
+        // Ramming already applied a contact impulse in resolveContacts().
+        if (!ram) ship.velocity = ship.velocity - out.flat() * .73;
         notify(ship.lost() ? Lost : (ram ? Grounded : Struck), 3.1);
     }
     else
         notify(pirate.lost() ? PirateLost : PirateHit, 2.6);
 }
+double Voyage::kick(int index, bool enemy) const
+{
+    // Use the gun's own timer, even after the player steps away or switches
+    // guns. Initial momentum dies against the breeching, then the crew hauls
+    // the carriage back into battery on a much slower curve.
+    const double elapsed = enemy ? GunReturn - enemyRunout : ReloadSeconds - reload[index];
+    if (elapsed >= GunReturn) return 0.;
+    const double stop = Clamp(1. - elapsed / .155, 0., 1.);
+    return (1. - stop * stop * stop) * (1. - Ease(.19, GunReturn, elapsed));
+}
 Pose Voyage::carriagePose(int index, bool enemy) const
 {
-    Vec pivot = GunPivot(index);
+    const Vec pivot = GunPivot(index);
     Pose part{{}, enemy ? enemyYaw : aim[index]};
-    part.p = pivot - part.vector(pivot);
+    part.p = pivot - part.vector(pivot + Vec{0, Side(index) * GunTravel * kick(index, enemy), 0});
     return part;
 }
 Pose Voyage::gunPose(int index, bool enemy) const
 {
     Vec pivot = GunPivot(index);
     Pose part = carriagePose(index, enemy);
-    const double travel = enemy ? enemyFlash : kick(index);
+    const Vec axle = part.global(pivot);
     double lift = enemy ? enemyPitch : elevation[index];
     if (!enemy)
     {
@@ -1185,7 +1248,7 @@ Pose Voyage::gunPose(int index, bool enemy) const
         lift -= .81 * std::asin(Clamp(horizontal.z, -1, 1));
     }
     part.roll = lift * Side(index);
-    part.p = pivot - part.vector(pivot + Vec{0, Side(index) * .34 * travel, 0});
+    part.p = axle - part.vector(pivot);
     return part;
 }
 Round Voyage::shot(int index) const
@@ -1206,13 +1269,13 @@ void Voyage::launch(Round r)
             {
                 enemyMuzzle = q.p;
                 enemyFlash = 1;
+                enemyRunout = GunReturn;
                 ++enemyEvents;
             }
             else
             {
                 muzzle = q.p;
                 flash = 1;
-                recoil = 1;
                 ++weaponEvents;
             }
             Vec f = q.velocity / BallSpeed;
@@ -1230,9 +1293,8 @@ void Voyage::volley()
         return;
     }
     Round r = shot(g);
-    gun = g;
     launch(r);
-    reload[g] = 3.8;
+    reload[g] = ReloadSeconds;
     ship.rollRate += .18 * Side(g);
     ship.velocity = ship.velocity - r.velocity.flat() * (.105 / BallSpeed);
     notify(GunFired, 1.1);
@@ -1386,7 +1448,7 @@ void Voyage::effects()
 {
     flash = ShiftToward(flash, 0, H * 4.8);
     enemyFlash = ShiftToward(enemyFlash, 0, H * 4.8);
-    recoil = ShiftToward(recoil, 0, H * 2.);
+    enemyRunout = ShiftToward(enemyRunout, 0., H);
     for (auto &q : pieces)
     {
         if (q.life <= 0.) continue;
@@ -1397,18 +1459,19 @@ void Voyage::effects()
                          (Forward(windAngle()) * (wind.wind * .21) + Vec{0, 0, 1.2} - q.velocity) * (1.5 * H);
         else
         {
-            q.velocity.z -= Gravity * H;
-            if (q.p.z < surface(q.p))
+            const double depth = surface(q.p) - q.p.z;
+            if (q.type == Chip && depth > -.035)
             {
-                if (q.type == Chip)
-                {
-                    q.velocity = q.velocity * .87;
-                    q.velocity.z = 1.;
-                    q.tumble *= .81;
-                    q.p.z = surface(q.p) + .015;
-                }
-                else if (q.duration - q.life > .22)
-                    q.life = 0;
+                // Drag on entry, then a damped buoyant return. Small pieces
+                // drift with the surface current instead of bouncing forever.
+                q.velocity = q.velocity + (currentVelocity - q.velocity.flat()) * (6.4 * H);
+                q.velocity.z += H * (155. * (depth + .013) - 16. * q.velocity.z);
+                q.tumble *= .89;
+            }
+            else
+            {
+                q.velocity.z -= Gravity * H;
+                if (depth > 0. && q.duration - q.life > .22) q.life = 0;
             }
         }
         q.p = q.p + q.velocity * H;
