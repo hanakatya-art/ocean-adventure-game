@@ -1,0 +1,126 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace Windward.Editor
+{
+    // Static asset previews for reviewing the actual Unity shaders and rig.
+    // Does not play a scene or export a player.
+    public static class Review
+    {
+        static string Option(string option, string fallback)
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args,option);
+            return i >= 0 && i + 1 < args.Length ? args[i+1] : fallback;
+        }
+
+        [MenuItem("Windward/Inspect First Sea")]
+        public static void Check()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("편집 모드에서 열어 주세요.");
+            var preview = new PreviewRenderUtility();
+            VoyageRenderer renderer = null;
+            try
+            {
+                foreach (Light light in preview.lights) light.enabled = false;
+                renderer = new VoyageRenderer(null,preview.camera);
+                preview.AddSingleGO(renderer.Root.gameObject);
+                string folder = Option("-boriFrames","Temp/FirstSea");
+                string scenes = Option("-boriScenes","deck,ship,sunset,swim,climb");
+                int width = int.Parse(Option("-boriWidth","1152"));
+                int height = width*5/8;
+                Directory.CreateDirectory(folder);
+                var s = renderer.State;
+                var view = Orbit.Home;
+                Climate weather = renderer.Weather[0];
+
+                void Shot(string name, float minutes = 840, int mode = 0, double pan = 0,
+                          double tilt = 0, double zoom = 1)
+                {
+                    if (Array.IndexOf(scenes.Split(','),name) < 0) return;
+                    view = new Orbit { Mode=mode, Pan=pan, Tilt=tilt, Zoom=zoom };
+                    s.Read(view);
+                    preview.BeginStaticPreview(new Rect(0,0,width,height));
+                    preview.camera.aspect = (float)width/height;
+                    renderer.Present(view, weather, minutes, 0, true, Option("-boriMirror","on") == "on");
+                    preview.Render(true);
+                    Texture2D image = preview.EndStaticPreview();
+                    try
+                    {
+                        File.WriteAllBytes(Path.Combine(folder, name+".png"), image.EncodeToPNG());
+                        Debug.Log($"Bori/preview {name} {image.width}x{image.height} {s.Location} {s.Station}");
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(image); }
+                }
+
+                void Advance(double t, Keys held = 0, Keys pressed = 0, int goal = -1,
+                             double x = 0, double y = 1)
+                {
+                    while (t > 1e-6)
+                    {
+                        double dt = Math.Min(t, .5);
+                        s.Step(dt, held, pressed, goal, x,y,0, 0,0,0, weather, view);
+                        t -= dt;
+                        pressed = 0; goal = -1;
+                    }
+                }
+
+                Advance(.3);
+                Shot("deck");
+                Shot("ship",840,2);
+                Shot("sunset",1060,8);
+                Shot("island",840,4);
+                Shot("night",130,1);
+                weather = renderer.Weather[1];
+                Advance(.6);
+                Shot("storm",840,1);
+                weather = renderer.Weather[2];
+                Shot("snow",720,1);
+                weather = renderer.Weather[0];
+                s.Reset(0);
+                Advance(2.0,0,0,1);
+                Shot("furled",840,2);
+                Advance(2.2,0,Keys.Action);
+                Shot("open",840,2);
+                Advance(1.2,0,Keys.Action);
+                Shot("gather",840,2);
+                Advance(2);
+                if (s["canvas"] != 0) throw new InvalidOperationException("Sail did not furl");
+                s.Reset(0);
+                Advance(5.8,0,0,10);
+                Shot("hold");
+                s.Reset(0);
+                Advance(.4,Keys.Forward | Keys.Run,Keys.Forward);
+                Advance(.5,Keys.Forward | Keys.Run,Keys.Action);
+                Shot("jump");
+                Advance(1.4);
+                if (s.Location != Passage.Swim) throw new InvalidOperationException("Swim pose");
+                Shot("swim",840,0,-1.92,-.14,1.24);
+                for (int i=0; i<72 && !s.Is("ropeReady"); i++) Advance(.1,Keys.Back);
+                Shot("line",840,0,-1.82,-.15,1.2);
+                Advance(1.36,0,Keys.Use);
+                if (s.Location != Passage.Climb) throw new InvalidOperationException("Lifeline pose");
+                Shot("climb");
+                Advance(2.4);
+                if (s.Location != Passage.Deck) throw new InvalidOperationException("Deck pose");
+                Shot("return");
+                foreach (var shader in Resources.LoadAll<Shader>(""))
+                {
+                    if (ShaderUtil.ShaderHasError(shader))
+                        throw new InvalidOperationException("Shader error in " + shader.name);
+                }
+                Debug.Log($"Bori/preview OK. {s.Names.Length} articulated parts, " +
+                          $"{renderer.Root.GetComponentsInChildren<MeshFilter>(true).Length} meshes, " +
+                          $"{SystemInfo.graphicsDeviceName}");
+            }
+            finally
+            {
+                renderer?.Dispose();
+                preview.Cleanup();
+            }
+        }
+    }
+}
