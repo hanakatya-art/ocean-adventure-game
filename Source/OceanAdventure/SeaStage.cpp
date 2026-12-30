@@ -1,4 +1,5 @@
 #include "SeaStage.h"
+#include "SailCloth.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -70,26 +71,86 @@ bool FSeaStage::Load(AActor *Owner, Voyage &Game, FWeather (&Presets)[4])
         !Bori.Load(Owner, Ship.Root, TEXT("Bori"), Library) ||
         !Corsair.Load(Owner, Root, TEXT("Corsair"), Library))
         return false;
+    for (int32 Yard = 0; Yard <= EnemyPennants; ++Yard)
+    {
+        auto &Model = Yard == EnemyPennants ? Corsair : Ship;
+        const FString Key =
+            Yard >= Pennants ? FString(TEXT("Pennants")) : FString::Printf(TEXT("Sail%d"), Yard);
+        auto *Mesh = Model.Nodes.FindRef(Key);
+        if (!Mesh) return false;
+        for (int32 I = 0; I < Mesh->GetNumSections(); ++I)
+        {
+            const auto *Section = Mesh->GetProcMeshSection(I);
+            if (!Section) return false;
+            auto &Cloth = Sails.AddDefaulted_GetRef();
+            Cloth.Mesh = Mesh;
+            Cloth.Yard = Yard;
+            Cloth.Section = I;
+            Cloth.Rest.Reserve(Section->ProcVertexBuffer.Num());
+            for (const auto &Vertex : Section->ProcVertexBuffer)
+            {
+                const auto &P = Vertex.Position;
+                Cloth.Rest.Add(Vec{P.X, -P.Y, P.Z} * .01);
+            }
+            Cloth.Positions.SetNumUninitialized(Cloth.Rest.Num());
+        }
+    }
     // Keep the recovered 0.5 GLBs intact. The animation table determines which
     // equipment follows the crew and which stays on the hull after a repair.
-    FSeaModel Equipment;
-    if (!Equipment.Load(Owner, Bori.Root, TEXT("Equipment"), Library)) return false;
-    for (const auto &Part : Equipment.Nodes)
+    for (auto Name : {TEXT("Deckboards"), TEXT("Fittings"), TEXT("Rigging")})
     {
-        bool OnCrew = false;
-        for (const char *Limb : Limbs)
-            if (Part.Key == UTF8_TO_TCHAR(Limb))
-            {
-                OnCrew = true;
-                break;
-            }
-        auto &Parent = OnCrew ? Bori : Ship;
-        if (Parent.Nodes.Contains(Part.Key)) return false;
-        if (!OnCrew &&
-            !Part.Value->AttachToComponent(Ship.Root, FAttachmentTransformRules::KeepRelativeTransform))
-            return false;
-        Parent.Nodes.Add(Part.Key, Part.Value);
+        auto *Part = Ship.Nodes.FindRef(Name);
+        if (!Part) return false;
+        Part->SetVisibility(false);
     }
+    for (auto Name : {TEXT("Equipment"), TEXT("Refit"), TEXT("Angler"), TEXT("Rescue")})
+    {
+        FSeaModel Equipment;
+        if (!Equipment.Load(Owner, Bori.Root, Name, Library)) return false;
+        for (const auto &Part : Equipment.Nodes)
+        {
+            bool OnCrew = false;
+            for (const char *Limb : Limbs)
+                if (Part.Key == UTF8_TO_TCHAR(Limb))
+                {
+                    OnCrew = true;
+                    break;
+                }
+            auto &Parent = OnCrew ? Bori : Ship;
+            if (Parent.Nodes.Contains(Part.Key)) return false;
+            if (!OnCrew &&
+                !Part.Value->AttachToComponent(Ship.Root, FAttachmentTransformRules::KeepRelativeTransform))
+                return false;
+            Parent.Nodes.Add(Part.Key, Part.Value);
+        }
+    }
+    if (!Hold.Load(Owner, Ship.Root, TEXT("Hold"), Library)) return false;
+    for (const auto &Part : Hold.Nodes)
+    {
+        if (Ship.Nodes.Contains(Part.Key)) return false;
+        Ship.Nodes.Add(Part.Key, Part.Value);
+    }
+    constexpr Vec Wick[] = {{-6.2, -1.08, 1.45}, {-2.44, 1.16, 1.42}, {2.36, 1.55, 1.43}, {5.93, 1.05, 1.45}};
+    for (int I = 0; I < 4; ++I)
+    {
+        auto *Light = Lanterns[I] = Component<UPointLightComponent>(Owner, Hold.Root);
+        Light->SetRelativeLocation(Point(Wick[I]));
+        Light->SetCastShadows(false);
+        Light->SetAttenuationRadius(480.f);
+        Light->SetLightColor(FLinearColor(1.f, .51f, .19f));
+        Light->SetIntensity(650.f);
+    }
+    Seal = Component<UPointLightComponent>(Owner, Hold.Root);
+    Seal->SetRelativeLocation(Point({-7.23, .57, .81}));
+    Seal->SetCastShadows(false);
+    Seal->SetAttenuationRadius(248.f);
+    Seal->SetLightColor(FLinearColor(.18f, .87f, .79f));
+    if (!Gate.Load(Owner, Root, TEXT("TideGate"), Library)) return false;
+    Beacon = Component<UPointLightComponent>(Owner, Gate.Root);
+    Beacon->SetRelativeLocation(Point({1.8, 0, 6.5}));
+    Beacon->SetCastShadows(false);
+    Beacon->SetAttenuationRadius(760.f);
+    Beacon->SetLightColor(FLinearColor(.2f, 1.f, .84f));
     Archipelago = Component<USceneComponent>(Owner, Root);
     const FString Keys[] = {TEXT("BellRock"), TEXT("Crescent"), TEXT("Needles"), TEXT("Reefs")};
     for (int I = 0; I < 4; I++)
@@ -157,6 +218,8 @@ void FSeaStage::Waves(const Voyage &Game, Vec Eye)
     const Vec Base{std::round(Eye.x / Step) * Step, std::round(Eye.y / Step) * Step, 0};
     Ocean->SetWorldLocation(Point(Base));
     const Vec Flow = Forward(Game.windAngle()) * (Game.clock * .023);
+    const bool OpenHatch = !Game.ship.lost() && Game.hatchOpen() > 0.;
+    const double UpZ = Game.ship.pose.vector({0, 0, 1}).z;
     double Axis[Side];
     for (int I = 0; I < Side; I++)
     {
@@ -170,11 +233,15 @@ void FSeaStage::Waves(const Voyage &Game, Vec Eye)
             Vec P{Axis[X], Axis[Y], 0};
             Vec World = P + Base;
             P.z = Game.surface(World);
+            const Vec Local = Game.ship.pose.local({World.x, World.y, P.z});
+            // Lower only the ocean vertices under the opening. The bilge has its own water mesh.
+            if (OpenHatch && UpZ > .5 && std::abs(Local.x - 1.27) < 1.82 && std::abs(Local.y) < 1.84 &&
+                Local.z < 2. && Local.z > HoldDeck - .18)
+                P.z -= (Local.z - HoldDeck + .18) / UpZ;
             Points[I] = Point(P);
             UV[I] = FVector2D(World.x * .153 - Flow.x, World.y * .153 - Flow.y);
             const double Distance = Game.distance(World);
             const double Shallow = 1. - Ease(0., 15., Distance);
-            Vec Local = Game.ship.pose.local(World);
             const double Wake = Ease(1., 6., Game.wakeSpeed()) * Ease(7., -5., Local.x) *
                                 Ease(-54., -10., Local.x) * Ease(6., 1., std::abs(Local.y));
             double White = Ease(2.8, .06, Distance) + Ease(.64, 1.32, P.z) * .61 + Wake * .72;
@@ -199,7 +266,7 @@ void FSeaStage::Waves(const Voyage &Game, Vec Eye)
     else
         Ocean->UpdateMeshSection(0, Points, Normals, UV, WaterColor, Tangents);
 }
-void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye)
+void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye, bool Inside)
 {
     for (auto &Batch : Instances)
         Batch.Reset();
@@ -234,8 +301,29 @@ void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye)
             break;
         }
     }
+    if (Inside)
+    {
+        for (int Zone = 0; Zone < ZoneCount; ++Zone)
+        {
+            const double Rate = Game.bilge.leaks[Zone];
+            if (Rate <= 0.) continue;
+            const Pose Hole = Breach(Zone);
+            const double Level = Game.bilge.height(Hole.p.x, Hole.p.y);
+            const double Height = Clamp(Hole.p.z + .055 - Level, 0., 1.1);
+            const double Range = Clamp((.95 + 104. * Rate) * std::sqrt(2. * Height / Gravity), 0., 1.43);
+            for (int J = 0; J < 48; ++J)
+            {
+                double Phase = Game.clock * 2.1 + J / 48.;
+                Phase -= std::floor(Phase);
+                Vec P = Hole.global(
+                    {-Range * Phase, .075 * std::sin(2.4 * J + Game.clock), .055 - Height * Phase * Phase});
+                if (Height < .03) P.z = Level + .063 * std::sin(J + Game.clock * 11.);
+                Add(FoamBatch, Game.ship.pose.global(P), FVector(.064 + .031 * Phase));
+            }
+        }
+    }
     const bool Snow = Weather.Snow > .32;
-    const int Amount = int(573. * Weather.Rain + 410. * Weather.Snow);
+    const int Amount = Inside ? 0 : int(573. * Weather.Rain + 410. * Weather.Snow);
     const Vec Wind = Forward(Game.windAngle()) * Weather.Physics.wind * (Snow ? .16 : .68);
     const Vec Fall = Wind - Vec{0, 0, Snow ? 1.8 : 22.};
     auto Loop = [](double A) { return A - 32. * (std::floor(A / 32.) + .5); };
@@ -265,16 +353,49 @@ void FSeaStage::Spray(const Voyage &Game, const FWeather &Weather, Vec Eye)
     Flash[1]->SetIntensity(float(23005. * Game.enemyFlash));
 }
 
+void FSeaStage::SetCloth(const Voyage &Game)
+{
+    if (Game.clock >= LastCloth && Game.clock - LastCloth < 2. * FixedDt - 1.e-6) return;
+    LastCloth = Game.clock;
+    for (auto &Section : Sails)
+    {
+        const SailCloth Cloth(Game, Section.Yard);
+        for (int32 I = 0; I < Section.Rest.Num(); ++I)
+            Section.Positions[I] = Point(Cloth.point(Section.Rest[I]));
+        // Keep the original UVs and material streams intact.
+        Section.Mesh->UpdateMeshSection(Section.Section, Section.Positions, {}, {}, {}, {});
+    }
+}
+
 void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &Weather, double Minutes,
                        int Mode)
 {
     Library.ApplyWeather(Weather.Rain, Weather.Snow);
     Rig.evaluate(Game);
+    if (Mode == EyesMode) Rig.atEyeLevel(Game, Camera);
     Ship.Place(Game.ship.pose);
     Bori.Place(Rig.body);
     Corsair.Place(Game.pirate.pose);
+    const Pose Site = Game.gate();
+    Gate.Root->SetHiddenInGame(Site.scale.x == 0, true);
+    if (Site.scale.x > 0.)
+    {
+        Gate.Place(Site);
+        Gate.Move("TideBell", Game.bell());
+        Beacon->SetIntensity(float(3400. * Game.signal()));
+    }
+    Seal->SetIntensity(Game.trip.chapter == Fitted     ? 240.f
+                       : Game.trip.chapter == ReadSeal ? float(145. + 50. * std::sin(Game.clock * 3.8))
+                                                       : 0.f);
+    if (auto *Case = Hold.Nodes.FindRef(TEXT("Icebox"))) Case->SetVisibility(Game.trip.chapter == Fitted);
     Archipelago->SetRelativeTransform(Transform(IslandsAt(Game.ship.pose.p)));
-    Bori.Root->SetHiddenInGame((Game.crew.scoped && Mode == 0) || Game.ship.sink > .91, true);
+    const bool Close = Mode == 0 || Mode == EyesMode;
+    const bool Inside = Close && Game.inside();
+    Bori.Root->SetHiddenInGame(
+        (Mode == 0 && Camera.firstPerson) || (Game.crew.scoped && Close) || Game.ship.sink > .91, true);
+    Hold.Root->SetHiddenInGame(!Inside && Game.hatchOpen() <= 0., true);
+    if (!Inside) SetCloth(Game);
+    Ocean->SetVisibility(!Inside);
     Corsair.Root->SetHiddenInGame(Game.pirate.sink >= 1. || (Camera.eye - Game.pirate.pose.p).length() > 1950,
                                   true);
     for (int I = 0; I < LimbCount; I++)
@@ -298,7 +419,7 @@ void FSeaStage::Render(const Voyage &Game, const View &Camera, const FWeather &W
     Sun->SetIntensity(float((Moon ? .53 : 3. + .74 * Day) * (1. - .86 * Weather.Clouds) + Lightning * 5.));
     Sky->SetIntensity(float(.3 + .75 * Day + Lightning));
     Haze->SetFogDensity(float(Weather.Fog * 2.71));
-    Waves(Game, Camera.eye);
-    Spray(Game, Weather, Camera.eye);
+    if (!Inside) Waves(Game, Camera.eye);
+    Spray(Game, Weather, Camera.eye, Inside);
 }
 } // namespace FirstSeaUE

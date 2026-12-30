@@ -20,6 +20,16 @@ export async function voyage(bytes, hazards) {
     atlas.islands.push(
       Array.from(new Float32Array(memory, addr + 8 + i * 16, 4)),
     );
+  const coords = new Float32Array(memory, lib.clothPtr(), lib.clothSize());
+  // Process one mesh section at a time in the same coordinates as its GLB.
+  function deform(yard, rest, target) {
+    for (let i = 0; i < rest.length; i += coords.length) {
+      const input = rest.subarray(i, i + coords.length);
+      coords.set(input);
+      lib.deform(yard, input.length);
+      target.set(coords.subarray(0, input.length), i);
+    }
+  }
   const list = (fn) => {
     const names = [];
     for (let i = 0; ; i++) {
@@ -33,6 +43,8 @@ export async function voyage(bytes, hazards) {
     names = list(lib.part),
     offset = lib.buffer(),
     data = new Float32Array(memory, offset, 8192);
+  if (new Set(labels).size !== labels.length)
+    throw new Error("항해 데이터에 중복된 항목이 있습니다.");
   let j = 0;
   const take = (n) => {
     const start = j;
@@ -45,9 +57,11 @@ export async function voyage(bytes, hazards) {
     j = 0;
     const s = {};
     for (const name of labels) s[name] = data[j++];
-    for (const key of ["ship", "enemy", "body", "group"]) s[key] = take(9);
+    for (const key of ["ship", "enemy", "body", "group", "gate", "bell"])
+      s[key] = take(9);
     s.origin = take(3);
     s.current = take(3);
+    s.leaks = take(10);
     s.parts = many(s.limbCount + s.gearCount + s.raiderCount, 9);
     for (const key of ["eye", "focus", "muzzle", "enemyMuzzle"])
       s[key] = take(3);
@@ -74,5 +88,13 @@ export async function voyage(bytes, hazards) {
     );
     return read(camera);
   }
-  return { atlas, names, step, read, reset: lib.start };
+  return {
+    atlas,
+    names,
+    step,
+    read,
+    deform,
+    reset: lib.start,
+    restoreLog: lib.restoreLog,
+  };
 }

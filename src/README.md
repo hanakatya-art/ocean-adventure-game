@@ -1,6 +1,6 @@
 # 코드 구조 제안
 
-구현은 [언리얼 프로젝트의 소스 폴더](../Source/OceanAdventure/)와 [브라우저판](../tools/viewer/)에 있다. 아래는 협동 플레이를 포함한 장기 개발의 책임 구분이다.
+1.0 알파에서는 [Unity 실행 코드](../Unity/Assets/Runtime/)가 [공용 항해 코드](../Source/OceanAdventure/)와 [연결 모듈](../tools/viewer/bridge.cpp)을 사용한다. [브라우저 비교판](../tools/viewer/)도 같은 규칙을 사용한다. 아래는 협동 플레이를 포함한 장기 개발의 책임 구분이다.
 
 - Sailing — 조타, 돛, 바람, 충돌과 침수 계산
 - Crew — 갑판 이동, 장치 사용과 조작권 교대

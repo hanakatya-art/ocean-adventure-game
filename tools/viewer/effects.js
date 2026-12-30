@@ -59,7 +59,7 @@ export function effects(scene) {
     }),
   );
   const sparks = batch(
-    box,
+    sphere,
     new T.MeshBasicMaterial({
       color: 0xffb437,
       blending: T.AdditiveBlending,
@@ -120,7 +120,11 @@ export function effects(scene) {
           chips.count % 2 ? 0xb47642 : 0xe2a863,
           a * 2,
         );
-      if (type === 2) emit(spray, x, y, z, size, size * 1.25, size * 0.82, a);
+      if (type === 2) {
+        // Fine drops near the swimmer instead of cannon-sized foam balls.
+        const drop = size * (s.passage === 2 ? 0.29 : 1);
+        emit(spray, x, y, z, drop, drop * 1.25, drop * 0.82, a);
+      }
       if (type === 3) {
         if (!smoke[id]) {
           const sprite = new T.Sprite(
@@ -147,9 +151,9 @@ export function effects(scene) {
           x,
           y,
           z,
-          size * 1.36,
-          size * 0.33,
-          size * 0.41,
+          size * 0.68,
+          size * 0.165,
+          size * 0.205,
           a,
           0xffdc8f,
         );
@@ -162,9 +166,9 @@ export function effects(scene) {
           x - vx * j * 0.009,
           y - vy * j * 0.009,
           z - vz * j * 0.009,
-          0.098 / j,
-          0.095 / j,
-          0.095 / j,
+          0.049 / j,
+          0.0475 / j,
+          0.0475 / j,
           0,
           hostile ? 0xff4837 : 0xffdd6f,
         );

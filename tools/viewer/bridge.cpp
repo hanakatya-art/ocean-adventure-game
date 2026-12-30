@@ -1,14 +1,23 @@
 #include "DeckRig.h"
+#include "SailCloth.h"
 using namespace FirstSea;
+#if defined(__wasm__)
 #define LINK(name) extern "C" __attribute__((export_name(#name)))
+#elif defined(_WIN32)
+#define LINK(name) extern "C" __declspec(dllexport)
+#else
+#define LINK(name) extern "C" __attribute__((visibility("default")))
+#endif
 namespace
 {
 unsigned char chart[ChartBytes];
 Voyage world;
 DeckRig rig;
 float values[8192];
+constexpr int ClothVertices = 4096;
+float clothPositions[ClothVertices * 3];
 int offset;
-const char *labels[128];
+const char *labels[192];
 int labelCount;
 void field(const char *label, double value)
 {
@@ -34,6 +43,27 @@ void put(Pose p)
     put(p.scale);
 }
 } // namespace
+LINK(clothPtr) float *clothPtr()
+{
+    return clothPositions;
+}
+LINK(clothSize) int clothSize()
+{
+    return ClothVertices * 3;
+}
+LINK(deform) void deform(int yard, int length)
+{
+    if (yard < 0 || yard > EnemyPennants || length > ClothVertices * 3 || length % 3) return;
+    const SailCloth cloth(world, yard);
+    for (int i = 0; i < length; i += 3)
+    {
+        float *a = clothPositions + i;
+        const auto p = cloth.point({a[0], -a[2], a[1]});
+        a[0] = float(p.x);
+        a[1] = float(p.z);
+        a[2] = float(-p.y);
+    }
+}
 LINK(chartPtr) unsigned char *chartPtr()
 {
     return chart;
@@ -42,6 +72,14 @@ LINK(start) void start()
 {
     world.chart = chart;
     world.reset();
+}
+LINK(restoreLog) void restoreLog(int chapter)
+{
+    if (chapter >= FindShoal && chapter <= Fitted)
+    {
+        world.trip.chapter = Chapter(chapter);
+        world.trip.reveal = chapter == FindShoal ? 0. : 1.;
+    }
 }
 LINK(advance)
 void advance(double dt, int held, int taps, int goal, double x, double y, double z, double a, double b,
@@ -87,6 +125,7 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
 {
     rig.evaluate(world);
     View camera = DeckView(world, mode, pan, tilt, zoom);
+    if (mode == EyesMode) rig.atEyeLevel(world, camera);
     offset = labelCount = 0;
     const auto &s = world.ship;
     const auto &e = world.pirate;
@@ -119,6 +158,18 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(canvas, world.canvas);
     FIELD(canvasGoal, world.canvasGoal);
     FIELD(rudder, world.rudder);
+    FIELD(braceMain, world.trim.main / Rad);
+    FIELD(braceFore, world.trim.fore / Rad);
+    FIELD(braceTarget, world.trim.target / Rad);
+    FIELD(apparent, world.trim.apparent / Rad);
+    FIELD(apparentSpeed, world.trim.apparentSpeed);
+    FIELD(windFrom, world.trim.windFrom / Rad);
+    FIELD(efficiency, world.trim.efficiency);
+    FIELD(heel, world.trim.heel / Rad);
+    FIELD(strain, world.trim.strain);
+    FIELD(mast, world.trim.group);
+    FIELD(automatic, world.trim.automatic);
+    FIELD(tack, world.trim.tack);
     FIELD(turn, s.turn / Rad);
     FIELD(shock, s.shudder);
     FIELD(damage, world.lastDamage);
@@ -131,9 +182,47 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(tool, c.tool);
     FIELD(scoped, c.scoped);
     FIELD(airborne, c.airborne);
+    FIELD(passage, world.line.state);
+    FIELD(paid, world.line.paid);
+    FIELD(boarding, world.line.pull);
+    FIELD(ropeReady, world.line.ready);
+    FIELD(ropeDistance, world.line.range);
+    FIELD(shipBearing, std::atan2(s.pose.p.y - world.line.position.y, s.pose.p.x - world.line.position.x));
+    FIELD(shipRange, (s.pose.p - world.line.position).flat().length());
+    const Vec rescue = s.pose.global(world.ropeAt(1.)) - world.line.position;
+    FIELD(ropeBearing, std::atan2(rescue.y, rescue.x));
+    FIELD(loopNode, LimbCount + LoopNode);
     FIELD(sprint, c.sprint);
     FIELD(moving, c.moving);
-    FIELD(deck, Deck(rig.body.p.x, rig.body.p.y));
+    FIELD(deck, world.floorAt(rig.body.p));
+    FIELD(below, c.below);
+    FIELD(inside, world.inside());
+    FIELD(firstPerson, camera.firstPerson);
+    FIELD(hatch, world.hatchOpen());
+    FIELD(climb, c.climb);
+    FIELD(ingress, world.bilge.ingress);
+    FIELD(discharge, world.bilge.discharge);
+    FIELD(depth, world.bilge.depth);
+    FIELD(strokes, world.bilge.strokes);
+    FIELD(chapter, world.trip.chapter);
+    FIELD(food, world.trip.food);
+    FIELD(capacity, world.trip.capacity());
+    FIELD(meal, world.trip.meal);
+    FIELD(cooler, world.trip.chapter == Fitted);
+    FIELD(fishing, world.trip.fishing);
+    FIELD(fishTime, world.trip.fishTime);
+    FIELD(biteTime, BiteTime);
+    FIELD(bites, world.trip.bites);
+    FIELD(landed, world.trip.landed);
+    FIELD(bells, world.trip.bells);
+    FIELD(signal, world.signal());
+    FIELD(survey, world.trip.survey / InspectTime);
+    FIELD(gateRange, SurveyRange);
+    FIELD(gateDistance, world.gateDistance());
+    FIELD(atGate, world.atGate());
+    FIELD(floatNode, LimbCount + BobberNode);
+    FIELD(leakNode, LimbCount + LeakStart);
+    FIELD(floodNode, LimbCount + FloodNode);
     FIELD(swing, c.swing);
     FIELD(powder, c.powder);
     FIELD(effort, c.effort);
@@ -156,6 +245,10 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     FIELD(hits, world.hitEvents);
     FIELD(splashes, world.waterEvents);
     FIELD(swings, world.swings);
+    FIELD(cut, c.cut);
+    FIELD(cutPhase, c.cutPhase());
+    FIELD(pistolKick, c.tool == Flintlock ? c.pistolKick : 0.);
+    FIELD(landing, c.landing);
     FIELD(pistolShots, world.pistolShots);
     FIELD(hammerHits, world.hammerHits);
     FIELD(practiceHits, world.practiceHits);
@@ -164,8 +257,12 @@ LINK(frame) int frame(int mode, double pan, double tilt, double zoom)
     put(e.pose);
     put(rig.body);
     put(IslandsAt(s.pose.p));
+    put(world.gate());
+    put(world.bell());
     put(world.waveOrigin);
     put(world.currentVelocity);
+    for (double leak : world.bilge.leaks)
+        put(leak);
     for (const auto &q : rig.limbs)
         put(q);
     for (const auto &q : rig.gear)

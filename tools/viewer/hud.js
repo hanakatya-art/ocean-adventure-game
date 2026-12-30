@@ -12,6 +12,10 @@ const places = [
   "우현 중앙포",
   "우현 선수포",
   "선체 수리",
+  "사다리",
+  "배수 펌프",
+  "낚싯대",
+  "식량 보관함",
 ];
 const notices = [
   "",
@@ -33,6 +37,37 @@ const notices = [
   "해적선과 충돌했습니다",
   "과녁 명중",
   "권총 발사",
+  "닻을 올리고 옆바람에서 전진 속도를 내세요",
+  "맞바람을 넘습니다 · 큰돛부터 전환",
+  "반대편에서 바람을 받습니다",
+  "뱃머리 돌리기를 멈췄습니다",
+  "바람에 맞춰 돛을 돌립니다",
+  "돛 방향을 고정했습니다",
+  "강풍에 대비해 돛을 줄입니다",
+  "돛을 모두 펼칩니다",
+  "선창에 내려왔습니다",
+  "갑판으로 올라왔습니다",
+  "선창의 물을 다 뺐습니다",
+  "물이 다시 샙니다 · F로 먼저 막으세요",
+  "갑판에서 사용할 수 있습니다",
+  "물이 차오릅니다 · F 수리 후 U 배수",
+  "침몰 위험 · U 배수 펌프",
+  "입질이 왔어요!",
+  "은빛 비늘에 새겨진 암초를 해도에 옮겼습니다",
+  "물고기 한 마리 · 식량 한 끼",
+  "놓쳤어요 · 다음 입질을 기다리세요",
+  "아직이에요 · 찌가 잠길 때 낚아채세요",
+  "보관함이 가득 차 물고기를 놓아줬습니다",
+  "식량 소진 · 물고기를 낚으면 다시 달릴 수 있어요",
+  "종이 세 번 울리자 선창에서 자물쇠가 풀렸습니다",
+  "보냉고 설치 완료 · 이제 여섯 끼를 보관할 수 있어요",
+  "선창의 식량을 확인했습니다",
+  "한 끼를 먹었습니다",
+  "배 가까이 가면 구조줄이 내려옵니다",
+  "줄을 잡을 수 있어요",
+  "갑판으로 돌아왔습니다",
+  "구조줄 가까이 헤엄쳐 가세요",
+  "육지에 도착했습니다",
 ];
 const viewNames = [
   "갑판",
@@ -44,6 +79,7 @@ const viewNames = [
   "조감도",
   "선체",
   "석양",
+  "1인칭",
 ];
 const weatherNames = ["맑음", "폭풍우", "눈", "태풍"];
 const weatherIcons = ["sun", "rain", "snow", "typhoon"];
@@ -59,6 +95,8 @@ const items = [
   ["Z", "sword", "검"],
   ["X", "pistol", "권총"],
   ["G", "scope", "망원경"],
+  ["O", "ladder", "선창"],
+  ["I", "fish", "낚시"],
   ["M", "map", "해도"],
 ];
 const key = (k) => "<kbd>" + k + "</kbd>";
@@ -85,6 +123,151 @@ function heading(angle) {
   const i = Math.round(bearing(angle) / 45) % 8;
   return ["북", "북동", "동", "남동", "남", "남서", "서", "북서"][i];
 }
+function trimPanel(els, s, opt) {
+  const sheet = s.station === 1;
+  els.sailTrim.hidden = !(sheet || s.station === 0) || !!opt.menu;
+  if (els.sailTrim.hidden) return;
+  const deg = (v) =>
+    Math.abs(v) < 0.5
+      ? "0°"
+      : (v > 0 ? "좌 " : "우 ") + Math.round(Math.abs(v)) + "°";
+  const angle = Math.abs(s.windFrom);
+  const point =
+    angle < 60
+      ? "맞바람"
+      : angle < 82
+        ? "비스듬한 역풍"
+        : angle < 111
+          ? "옆바람"
+          : angle < 157
+            ? "옆뒷바람"
+            : "뒷바람";
+  put(els.windPoint, point);
+  put(
+    els.load,
+    !s.canvas
+      ? "돛 접힘"
+      : s.efficiency < 0
+        ? "역풍압"
+        : "효율 " + percent(s.efficiency),
+  );
+  const rotate = (el, yaw, y) =>
+    el.setAttribute(
+      "transform",
+      "rotate(" + (-yaw).toFixed(1) + " 52 " + y + ")",
+    );
+  rotate(els.breeze, s.apparent + 180, 52);
+  rotate(els.idealMain, s.braceTarget, 63);
+  rotate(els.idealFore, s.braceTarget, 40);
+  rotate(els.foreYard, s.braceFore, 40);
+  rotate(els.mainYard, s.braceMain, 63);
+  put(els.foreDeg, deg(s.braceFore));
+  put(els.mainDeg, deg(s.braceMain));
+  put(els.targetDeg, deg(s.braceTarget));
+  put(els.trimMode.lastElementChild, s.automatic ? "자동" : "수동");
+  pressed(els.trimMode, !!s.automatic);
+  put(els.mastSelect.lastElementChild, ["두 돛", "큰돛", "앞돛"][s.mast]);
+  put(
+    els.reef.lastElementChild,
+    Math.abs(s.canvasGoal - 0.44) < 0.01 ? "전개" : "돛 줄임",
+  );
+  put(els.tack.lastElementChild, s.tack ? "취소" : "풍상 전환");
+  els.sailTrim.classList.toggle("helming", !sheet);
+  const warning = s.strain > 0.98 || s.efficiency < 0 || angle < 60;
+  els.sailNote.classList.toggle("caution", !!warning);
+  put(
+    els.sailNote,
+    s.tack
+      ? "맞바람 건너는 중"
+      : s.strain > 0.98
+        ? sheet
+          ? "강풍 · J로 돛 줄이기"
+          : "강풍 · 6에서 돛 줄이기"
+        : angle < 60
+          ? "맞바람 · 뱃머리를 틀어주세요"
+          : s.efficiency < 0
+            ? "돛이 밀립니다 · 방향 전환"
+            : "배에서 느끼는 바람 " + s.apparentSpeed.toFixed(1) + " m/s",
+  );
+}
+function nextTask(s) {
+  if (s.chapter === 2) return ["locker", "선창 보관함 열기"];
+  if (s.chapter !== 1) return ["I", s.chapter ? "식량 낚기" : "은빛고기 낚기"];
+  if (s.below) return ["O", "갑판으로"];
+  if (s.atGate && s.anchorGoal) return ["G", "종을 살펴보기"];
+  if (s.station === 2) return ["", s.anchorGoal ? "정박 중" : "닻 올리는 중"];
+  if (s.gateDistance <= s.gateRange) return ["7", "석문 앞에 정박"];
+  if (s.anchorGoal) return ["7", "닻 올리기"];
+  if (s.canvasGoal < 0.1)
+    return s.station === 1 ? ["Space", "돛 펼치기"] : ["6", "돛줄 잡기"];
+  const course = degrees(route(s, s.gate).angle);
+  return [
+    s.station === 0 ? "M" : "5",
+    "석문 " + course + " · " + range(s.gateDistance),
+  ];
+}
+function journal(els, scene, s, opt) {
+  const playing = !opt.menu && !s.lost && !s.passage && opt.crewView;
+  const angling = s.station === 12 && s.fishing < 5;
+  const atYards = s.station === 1 || s.station === 0;
+  const show =
+    playing &&
+    !s.scoped &&
+    !s.engaged &&
+    !s.wounds &&
+    !s.flood &&
+    !angling &&
+    s.goal < 0 &&
+    (s.station < 3 || s.station === 12) &&
+    !s.tool;
+  els.journal.hidden = !show;
+  if (show) {
+    const [code, text] = nextTask(s);
+    els.journal.classList.toggle("starboard", atYards || !!s.below);
+    els.journal.classList.toggle("done", !!s.cooler);
+    put(
+      els.chapter,
+      s.cooler ? "보냉고" : "첫 항해　" + (s.chapter + 1) + " / 3",
+    );
+    put(els.provisions, "식량 " + s.food + " / " + s.capacity);
+    els.provisions.classList.toggle("empty", s.food === 0);
+    els.provisions.title = "다음 식사까지 " + Math.ceil(s.meal) + "초";
+    put(
+      els.objective,
+      [
+        "비늘에 새겨진 지도",
+        "물비늘 석문 · " + range(s.gateDistance),
+        "세 번 울리는 바다",
+        "첫 항해 완료",
+      ][s.chapter],
+    );
+    els.nextStep.dataset.key = code;
+    els.nextStep.disabled = !code;
+    els.nextKey.hidden = !code;
+    put(els.nextKey, code === "locker" ? "Enter" : code);
+    put(els.task, text);
+  }
+  els.survey.hidden = !playing || !s.survey;
+  if (!els.survey.hidden) els.listen.style.width = percent(s.survey);
+  const pos =
+    playing &&
+    angling &&
+    (s.fishing === 2 || s.fishing === 3) &&
+    scene.project(s.parts[s.floatNode], true, 0.22);
+  els.floatHint.hidden =
+    !pos ||
+    pos[0] < 55 ||
+    pos[0] > innerWidth - 80 ||
+    pos[1] < 100 ||
+    pos[1] > innerHeight - 110;
+  if (!els.floatHint.hidden) {
+    els.floatHint.style.left = pos[0] + "px";
+    els.floatHint.style.top = pos[1] + "px";
+    els.floatHint.classList.toggle("bite", s.fishing === 3);
+    put(els.floatHint, s.fishing === 3 ? "입질!" : "찌");
+  }
+}
+
 function context(s, opt) {
   const action = (k, text, code = k) =>
     '<button data-key="' +
@@ -97,6 +280,26 @@ function context(s, opt) {
     text +
     "</button>";
   const cancel = action("E", "놓기");
+  if (s.lost) return ["윈드워드호 침몰 중", action("R", "구조 요청")];
+  if (s.passage === 1) return ["바다로 뛰어드는 중", ""];
+  if (s.passage === 3)
+    return ["줄을 타고 올라가는 중 · " + percent(s.boarding), ""];
+  if (s.passage) {
+    const bearing = s.paid ? s.ropeBearing : s.shipBearing;
+    const look = Math.atan2(s.focus[1] - s.eye[1], s.focus[0] - s.eye[0]);
+    const arrow = "↑↗→↘↓↙←↖"[
+      (Math.round(((look - bearing) * 4) / Math.PI) + 8) % 8
+    ];
+    const range = s.paid ? s.ropeDistance : s.shipRange;
+    const target =
+      arrow + (s.paid ? " 구조줄 " : " 윈드워드호 ") + range.toFixed(1) + " m";
+    if (s.ropeReady) return [target, action("E", "줄 잡기")];
+    if (s.paid > 0 && s.paid < 0.99)
+      return [target + " · " + percent(s.paid), ""];
+    if (s.passage === 4)
+      return ["섬 탐험 · " + target, opt.touch ? action("Space", "점프") : ""];
+    return ["수영 · " + target, ""];
+  }
   if (s.goal >= 0)
     return [places[s.goal] + " 쪽으로 이동 중", action("E", "멈추기")];
   if (s.station === 0) {
@@ -121,20 +324,53 @@ function context(s, opt) {
   }
   if (s.station === 1)
     return [
-      "돛　" + percent(s.canvas) + "　·　W 펼치기　S 접기",
+      "돛 " + percent(s.canvas) + "　·　W S 크기　A D 방향",
       action("Space", s.canvasGoal > 0.5 ? "접기" : "펼치기") + cancel,
     ];
   if (s.station === 2)
     return [s.anchorGoal ? "닻 내리는 중" : "닻 올리는 중", cancel];
+  if (s.station === 13)
+    return [
+      s.chapter === 2
+        ? "보냉고 설치 중"
+        : "식량 " + s.food + " / " + s.capacity + "끼",
+      cancel,
+    ];
+  if (s.station === 12) {
+    const states = [
+      "준비 중",
+      "줄 던지는 중",
+      "찌를 지켜보세요",
+      "지금 낚아채세요!",
+      "끌어올리는 중",
+      "은빛고기 · " + s.food + " / " + s.capacity + "끼",
+    ];
+    return [
+      states[s.fishing],
+      (s.fishing === 3
+        ? action("Space", "낚아채기")
+        : s.fishing === 5
+          ? action("Space", "다시 던지기")
+          : "") + cancel,
+    ];
+  }
+  if (s.station === 10)
+    return [s.below ? "갑판으로 올라가는 중" : "선창으로 내려가는 중", ""];
+  if (s.station === 11)
+    return ["펌프 작동 중 · 침수 " + percent(s.flood), action("E", "중단")];
   if (s.station === 9)
     return [
       (s.progress < 0.215
-        ? "작업 발판 이동"
+        ? s.below
+          ? "나무판 준비"
+          : "작업 발판 이동"
         : s.progress < 0.365
           ? "판자 덧대기"
           : s.progress < 0.765
             ? "못 박기"
-            : "갑판 복귀") +
+            : s.below
+              ? "구멍 막기"
+              : "갑판 복귀") +
         "　·　" +
         percent(s.progress),
       action("E", "중단"),
@@ -159,7 +395,19 @@ function context(s, opt) {
     (opt.touch || innerWidth <= 900) && !s.scoped
       ? action("Space", "점프")
       : "";
-  const use = s.nearby >= 0 ? action("E", places[s.nearby]) : "";
+  const use =
+    s.nearby >= 0
+      ? action(
+          "E",
+          s.nearby === 10
+            ? s.below
+              ? "갑판으로"
+              : "선창으로"
+            : places[s.nearby],
+        )
+      : "";
+  if (s.below) return ["", s.nearby >= 10 ? use : action("O", "갑판으로")];
+  if (s.survey > 0) return ["", action("Q", "관측 중단")];
   if (s.tool) {
     const label =
       s.tool === 1
@@ -177,7 +425,9 @@ function context(s, opt) {
         : s.tool === 2
           ? "부싯돌 권총　·　클릭으로 발사"
           : s.tool === 1
-            ? "선원용 검　·　클릭으로 베기"
+            ? s.swing > 0
+              ? ["가로 베기", "되받아 베기", "올려 베기"][s.cut]
+              : "선원용 검　·　클릭으로 베기"
             : "망원경",
       action("J", label) + action("Q", "넣기") + use + touch,
     ];
@@ -201,6 +451,9 @@ function stationMarkers(els, scene) {
     for (const button of markers) button.hidden = true;
     if (
       opt.mode !== 0 ||
+      s.below ||
+      s.passage ||
+      s.nearby >= 9 ||
       s.station !== -1 ||
       s.goal >= 0 ||
       s.lost ||
@@ -223,8 +476,8 @@ function stationMarkers(els, scene) {
         x > innerWidth - 24 ||
         y < 76 ||
         y > innerHeight - 112 ||
-        (x < 255 && y < 208) ||
-        (x > innerWidth - 106 && Math.abs(y - innerHeight / 2) < 168) ||
+        (x < 273 && y < 323) ||
+        (x > innerWidth - 106 && Math.abs(y - innerHeight / 2) < 218) ||
         (Math.abs(x - innerWidth * 0.48) < innerHeight * 0.145 &&
           Math.abs(y - innerHeight * 0.49) < innerHeight * 0.215) ||
         visible.some(([px, py]) => Math.hypot(px - x, py - y) < 54)
@@ -284,10 +537,12 @@ export function hud(opt, scene) {
   function update(s) {
     const hidden = opt.hidden && !opt.paused && !s.lost;
     els.ui.hidden = hidden;
+    els.deck.hidden = els.equipment.hidden = els.walkHint.hidden = !!s.passage;
     els.show.hidden = !hidden || opt.map;
     els.atlas.hidden = !opt.map;
     els.help.hidden = !opt.paused;
-    els.defeat.hidden = !s.lost || opt.paused || opt.map;
+    els.defeat.hidden = s.sink < 0.96 || opt.paused || opt.map;
+    els.ui.classList.toggle("sinking", !!s.lost);
     if (hidden || opt.map) return;
     els.weatherPanel.hidden = opt.menu !== "weather";
     els.cameraPanel.hidden = opt.menu !== "views";
@@ -299,9 +554,25 @@ export function hud(opt, scene) {
       quality.forEach((b, i) => pressed(b, opt.quality === i));
       return;
     }
-    els.lens.hidden = !(s.scoped && opt.mode === 0);
-    els.reticle.hidden = !((s.scoped || s.tool === 2) && opt.mode === 0);
+    els.lens.hidden = !(s.scoped && opt.crewView);
+    els.reticle.hidden =
+      !!s.survey ||
+      s.lost ||
+      !((s.scoped || s.tool === 2 || opt.mode === 9) && opt.crewView);
+    els.reticle.classList.toggle(
+      "small",
+      opt.mode === 9 && s.tool !== 2 && !s.scoped,
+    );
+    if (!els.reticle.hidden)
+      els.reticle.style.setProperty(
+        "--kick",
+        Math.max(0, s.pistolKick).toFixed(3),
+      );
     els.ui.classList.toggle("looking", !els.lens.hidden);
+    els.ui.classList.toggle(
+      "eyeGear",
+      opt.mode === 9 && !!s.tool && !opt.touch && !s.scoped,
+    );
     // Heading is north-clockwise. Simulation angles are east-counterclockwise.
     put(els.heading, cardinal(s.ship[3]));
     els.needle.style.transform = "rotate(" + (s.ship[3] - s.windAngle) + "rad)";
@@ -325,13 +596,14 @@ export function hud(opt, scene) {
     );
     put(els.knots, (s.speed * 1.94384).toFixed(1));
     put(els.spread, percent(s.canvas));
+    trimPanel(els, s, opt);
     put(
       els.anchored,
       s.anchor === 0 ? "올림" : s.anchor === 1 ? "정박" : "작동 중",
     );
     els.hit.style.opacity = opt.reduced ? 0 : Math.min(0.95, s.shock);
     const destination = route(s, opt.mark);
-    els.goal.hidden = !destination;
+    els.goal.hidden = !destination || !!s.inside || !!s.lost;
     if (destination)
       put(
         els.goal,
@@ -340,7 +612,37 @@ export function hud(opt, scene) {
           " · " +
           range(destination.distance),
       );
-    put(els.viewName, viewNames[opt.mode]);
+    put(
+      els.viewName,
+      opt.mode === 0 && s.inside ? "선창" : viewNames[opt.mode],
+    );
+    els.ui.classList.toggle("inHold", !!s.below);
+    const ladder = els.equipment.querySelector('[data-key="O"]');
+    put(ladder.querySelector("span"), s.below ? "갑판" : "선창");
+    els.bilgeInfo.hidden =
+      !(s.inside || s.flood > 0 || s.wounds) || s.lost || s.scoped;
+    if (!els.bilgeInfo.hidden) {
+      put(els.depth, Math.round(s.depth * 100) + " cm");
+      const flow = s.ingress - s.discharge;
+      put(
+        els.pumping,
+        flow > 0.0001
+          ? "유입 +" + (flow * 100).toFixed(1) + "%/초"
+          : flow < 0
+            ? "배수 중"
+            : s.flood > 0
+              ? "물 고임"
+              : "건조",
+      );
+      els.rising.style.width = percent(s.flood);
+      put(els.hullWork, s.wounds ? "누수 " + s.wounds + "곳" : "누수 없음");
+      put(els.pumpName, s.station === 11 ? "작동 중" : "물 빼기");
+      els.bilgeInfo.classList.toggle("danger", s.flood > 0.58);
+      els.bilgeInfo.classList.toggle(
+        "compact",
+        s.station === 0 || s.station === 1,
+      );
+    }
     select(els.views, opt.mode);
     select(els.weather, opt.weather);
     const night = opt.minutes < 360 || opt.minutes >= 1080;
@@ -361,11 +663,21 @@ export function hud(opt, scene) {
       opt.reduced ? "번개와 피격 섬광 켜기" : "번개와 피격 섬광 끄기",
     );
     const on = s.goal >= 0 ? s.goal : s.station;
-    select(els.deck, on < 3 ? on : on < 6 ? 3 : on < 9 ? 4 : 5);
+    select(els.deck, on < 3 ? on : on < 6 ? 3 : on < 9 ? 4 : on === 9 ? 5 : -1);
     els.deck.lastElementChild.dataset.alarm = String(!!s.wounds && on !== 9);
-    select(els.equipment, s.tool - 1);
+    select(els.equipment, on === 10 ? 3 : on === 12 ? 4 : s.tool - 1);
+    journal(els, scene, s, opt);
     pressed(run, opt.run);
-    put(run, opt.run ? "걷기" : "달리기");
+    put(
+      run,
+      s.passage === 2
+        ? opt.run
+          ? "천천히"
+          : "빠르게"
+        : opt.run
+          ? "걷기"
+          : "달리기",
+    );
     const [status, html] = context(s, opt);
     els.readout.hidden = !status;
     put(els.readout, status);
@@ -378,6 +690,14 @@ export function hud(opt, scene) {
     if (alert)
       put(els.warning, "해적선 포격 임박 · " + s.warning.toFixed(1) + "초");
     let message = notices[s.notice] || "";
+    if (s.notice === 19) {
+      if (s.anchorGoal || s.anchor) message = "먼저 닻을 올리세요";
+      else if (s.canvas < 0.2) message = "돛을 20% 이상 펼치세요";
+      else if (Math.abs(s.windFrom) > 105)
+        message = "옆바람이 될 때까지 뱃머리를 바람 쪽으로 돌리세요";
+      else if (s.steerage < 1.45)
+        message = "물을 가르는 전진 속력이 2.8노트 이상 필요합니다";
+    }
     if (s.resetTime > 0.14)
       message = "다시 출항　" + percent(s.resetTime / 1.25);
     else if ([8, 9, 16].includes(s.notice) && s.damage > 0)
@@ -387,6 +707,7 @@ export function hud(opt, scene) {
     put(els.report, message);
     const distance = Math.hypot(s.ship[0] - s.enemy[0], s.ship[1] - s.enemy[1]);
     els.enemyTag.hidden =
+      !!s.survey ||
       !(
         s.engaged ||
         (s.station >= 3 && s.station < 9) ||

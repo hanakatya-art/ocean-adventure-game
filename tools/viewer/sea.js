@@ -1,4 +1,5 @@
 import * as T from "three";
+import { lowerDeck } from "./hold.js";
 import sky from "./sky.glsl";
 import waves from "./waves.glsl";
 import water from "./water.frag.glsl";
@@ -15,7 +16,10 @@ const swells = waves.replace("SWELL_LIST", SEA_DATA.swells);
 const header = `
   varying vec3 coord;
   uniform vec4 wx,env,hull,enemyBoat,region;
-  uniform vec2 waveBase;
+  uniform vec2 waveBase, submerge;
+  uniform vec3 swimmer;
+  uniform mat4 toShip;
+  uniform float opening;
   uniform vec3 sun;
   uniform float seconds,spin;
   uniform vec3 camRight,camUp,camForward;
@@ -74,6 +78,11 @@ function ocean(uniforms) {
         swells +
         water +
         `void main(){
+        if (opening>0.) {
+          // The inverse Three.js matrix returns Y-up ship space. Limit the cutout to the hold.
+          vec3 local=(toShip*vec4(coord.x,coord.z,-coord.y,1.)).xyz;
+          if (abs(local.x-1.27)<1.82 && abs(local.z)<1.84 && local.y<2.0) discard;
+        }
         vec3 eye=vec3(cameraPosition.x,-cameraPosition.z,cameraPosition.y);
         vec3 radiance=OA_seaRadiance(coord,normalize(eye-coord),sun,wx,env,seconds,spin,ripples,shelf,mirrorMap,camRight,camUp,camForward,hull,enemyBoat,eye,1.);
     ` +
@@ -86,6 +95,7 @@ function ocean(uniforms) {
 
 export function environment(scene, assets, renderer, fx) {
   const boat = assets.models.Windward;
+  const hold = lowerDeck(assets);
   const post = cinematic(renderer);
   const mirrorCamera = new T.PerspectiveCamera(),
     deckCamera = new T.PerspectiveCamera();
@@ -127,6 +137,10 @@ export function environment(scene, assets, renderer, fx) {
     enemyBoat: uniform(new T.Vector4()),
     region: uniform(new T.Vector4()),
     waveBase: uniform(new T.Vector2()),
+    submerge: uniform(new T.Vector2()),
+    swimmer: uniform(vector()),
+    toShip: uniform(new T.Matrix4()),
+    opening: uniform(0),
     camRight: uniform(vector()),
     camUp: uniform(vector()),
     camForward: uniform(vector()),
@@ -141,7 +155,7 @@ export function environment(scene, assets, renderer, fx) {
     mapped = new Set();
   scene.traverse((obj) => {
     if (obj.isLight) obj.layers.enable(1);
-    if (!obj.isMesh) return;
+    if (!obj.isMesh || obj.userData.inside) return;
     const m = obj.material;
     if (m.name === "Glass") glass.add(m);
     if (m.roughnessMap) mapped.add(m);
@@ -174,13 +188,17 @@ export function environment(scene, assets, renderer, fx) {
       sin(group[3]) / group[6],
     );
     u.waveBase.value.set(s.origin[0], s.origin[1]);
-    u.hull.value.set(s.sink > 0.48 ? 1e6 : ship[0], ship[1], ship[3], s.wake);
-    u.enemyBoat.value.set(
-      s.enemySink > 0.48 ? 1e6 : enemy[0],
-      enemy[1],
-      enemy[3],
-      0,
+    u.toShip.value.copy(boat.matrixWorld).invert();
+    u.opening.value = s.lost ? 0 : s.hatch;
+    u.hull.value.set(ship[0], ship[1], ship[3], s.wake);
+    u.submerge.value.set(s.sink, s.enemySink);
+    const swimmer = assets.models.Bori.matrixWorld.elements;
+    u.swimmer.value.set(
+      swimmer[12],
+      -swimmer[14],
+      s.passage === 2 ? 0.34 + s.moving * 0.58 : 0,
     );
+    u.enemyBoat.value.set(enemy[0], enemy[1], enemy[3], 0);
     const angle = (opt.minutes / 720 - 0.5) * PI;
     const sun = u.sun.value
       .set(
@@ -209,7 +227,7 @@ export function environment(scene, assets, renderer, fx) {
       (1 - smoothstep(Math.abs(sun.z), 0.035, 0.29)) *
       (1 - smoothstep(clouds, 0.1, 0.86));
     renderer.toneMappingExposure = lerp(1.31, 1.03, day) * (1 - 0.18 * lowSun);
-    fill.intensity = (opt.mode === 0 ? 0.17 + 0.55 * day : 0) + 0.23 * lowSun;
+    fill.intensity = (opt.crewView ? 0.17 + 0.55 * day : 0) + 0.23 * lowSun;
     key.intensity = lerp(0.83, 2.95, day) * (1 - clouds * 0.93) + lightning * 3;
     const warm = Math.max(0.94 * lowSun, exp(-Math.abs(sun.z) * 5));
     const golden = tint.set(0xfff2dd).lerp(orange, warm);
@@ -235,7 +253,7 @@ export function environment(scene, assets, renderer, fx) {
       .lerp(tint.set(0xc98983), warm * day * (1 - clouds));
     scene.fog.density = (fog + 0.0027 * lowSun) * overview;
     const radius =
-      opt.mode === 0 && !s.lost
+      opt.crewView && !s.lost
         ? 16
         : opt.mode === 6
           ? 170
@@ -295,6 +313,7 @@ export function environment(scene, assets, renderer, fx) {
   function render(s, opt, camera, focus, dt) {
     lighting(s, opt, camera, focus, dt);
     skyMesh.visible = sea.visible = rain.visible = fx.root.visible = false;
+    hold.update(s, opt, uniforms.env.value.x);
     const scale = 0.5 / Math.tan((camera.fov * PI) / 360);
     const axis = (u, index, size) => {
       const v = u.value.setFromMatrixColumn(camera.matrixWorld, index);
@@ -306,6 +325,18 @@ export function environment(scene, assets, renderer, fx) {
     uniforms.planeOrigin.value.w = 0;
     // Update shadows once for all three passes. Low quality uses only the analytic sky.
     renderer.shadowMap.autoUpdate = true;
+    if (s.inside && opt.crewView) {
+      renderer.toneMappingExposure = 1.2;
+      ambient.intensity = 0.62;
+      ambient.color.set(0xaccfee);
+      ambient.groundColor.set(0x865534);
+      fill.intensity = 0.17;
+      key.intensity = 0.24;
+      skyMesh.visible = true;
+      hold.reflect(renderer, scene, camera, focus, opt.quality);
+      renderer.render(scene, camera);
+      return;
+    }
     if (opt.quality > 0) {
       const size = opt.quality === 2 ? 0.48 : 0.32;
       mirror.setSize(
@@ -319,7 +350,7 @@ export function environment(scene, assets, renderer, fx) {
       renderer.setRenderTarget(mirror);
       renderer.render(scene, mirrorCamera);
       renderer.shadowMap.autoUpdate = false;
-      if (opt.mode === 0 && !s.lost && opt.quality === 2)
+      if (opt.crewView && !s.lost && opt.quality === 2)
         reflectDeck(camera, focus);
     } else {
       renderer.setRenderTarget(mirror);

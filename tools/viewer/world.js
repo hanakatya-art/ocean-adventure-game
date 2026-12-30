@@ -26,7 +26,13 @@ function footShadow(boat) {
   disc.rotation.x = -Math.PI / 2;
   boat.add(disc);
   return (s) => {
-    disc.visible = !s.lost && s.station !== 9 && !s.scoped;
+    disc.visible =
+      !s.lost &&
+      !s.passage &&
+      s.station !== 9 &&
+      s.station !== 10 &&
+      !s.scoped &&
+      !s.firstPerson;
     const h = Math.max(0, s.body[2] - s.deck);
     disc.material.uniforms.strength.value = 0.68 / (1 + 2 * h);
     disc.position.set(s.body[0], s.deck + 0.018, -s.body[1]);
@@ -58,9 +64,16 @@ export function world(canvas, assets, s0) {
     camera = new T.PerspectiveCamera(48, 1, 0.1, 6200);
   const { Windward: boat, Corsair: enemy, Bori: hero, Reefs } = assets.models;
   const limbs = new Set(assets.game.names.slice(0, s0.limbCount));
-  for (const part of [...assets.models.Equipment.children])
+  for (const name of ["Deckboards", "Fittings", "Rigging"])
+    boat.getObjectByName(name).removeFromParent();
+  for (const part of [
+    ...assets.models.Equipment.children,
+    ...assets.models.Refit.children,
+    ...assets.models.Angler.children,
+    ...assets.models.Rescue.children,
+  ])
     (limbs.has(part.name) ? hero : boat).add(part);
-  boat.add(hero);
+  boat.add(hero, assets.models.Hold);
   const group = new T.Group();
   group.add(Reefs);
   for (const [name, [x, y]] of Object.entries(SEA_DATA.layout)) {
@@ -68,9 +81,19 @@ export function world(canvas, assets, s0) {
     island.position.set(x, 0, -y);
     group.add(island);
   }
-  scene.add(group, boat, enemy);
-  const dress = rigging(boat),
-    pirate = rigging(enemy),
+  const gate = assets.models.TideGate;
+  const bell = gate.getObjectByName("TideBell");
+  const inlay = gate.getObjectByName("Inlay");
+  const glass = inlay.material.clone();
+  glass.name = "Seal";
+  glass.emissive.set(0x28e9d6);
+  inlay.material = glass;
+  const pulse = new T.PointLight(0x76fff2, 0, 10);
+  pulse.position.set(1.8, 6.5, 0);
+  gate.add(pulse);
+  scene.add(group, boat, enemy, gate);
+  const dress = rigging(boat, assets.game.deform),
+    pirate = rigging(enemy, assets.game.deform, true),
     shadow = footShadow(boat);
   const parts = assets.game.names.map((name, i) => {
     const root =
@@ -88,7 +111,7 @@ export function world(canvas, assets, s0) {
   let previousView = "",
     last = 0;
   let previousQ = -1;
-  const update = (s, opt) => {
+  const update = (s, opt, renderDt) => {
     const w = canvas.clientWidth || innerWidth,
       h = canvas.clientHeight || innerHeight;
     for (let i = 0; i < parts.length; i++) applyPose(parts[i], s.parts[i]);
@@ -96,12 +119,24 @@ export function world(canvas, assets, s0) {
     applyPose(enemy, s.enemy);
     applyPose(hero, s.body);
     applyPose(group, s.group);
-    hero.visible = !(s.scoped && opt.mode === 0) && s.sink < 0.9;
+    applyPose(gate, s.gate);
+    applyPose(bell, s.bell);
+    glass.emissiveIntensity = 0.44 + s.signal * 3.1;
+    pulse.intensity = 1 + s.signal * 41;
+    hero.visible =
+      !(s.scoped && opt.crewView) &&
+      !(s.firstPerson && opt.mode === 0) &&
+      s.sink < 0.9;
     enemy.visible =
       s.enemySink < 1 &&
       Math.hypot(s.eye[0] - s.enemy[0], s.eye[1] - s.enemy[1]) < 1800;
-    dress(s.time, opt.climate.wind, s.spin - s.ship[3], s.holes);
-    pirate(s.time, opt.climate.wind, s.spin - s.enemy[3], s.enemyHoles);
+    dress(s.holes, s.time, opt.quality, !s.inside || !opt.crewView);
+    pirate(
+      s.enemyHoles,
+      s.time,
+      opt.quality,
+      enemy.visible && (!s.inside || !opt.crewView),
+    );
     shadow(s);
     boat.updateMatrixWorld(true);
     if (
@@ -117,13 +152,25 @@ export function world(canvas, assets, s0) {
       previousQ = opt.quality;
     }
     camera.aspect = w / h;
-    const close = opt.mode === 0 && !s.lost;
-    const precise = close && (s.tool === 2 || s.scoped);
+    const close = opt.crewView && !s.lost;
+    const precise =
+      close &&
+      (s.firstPerson ||
+        s.tool === 2 ||
+        s.scoped ||
+        s.inside ||
+        s.station === 10);
     const ratio = Math.max(1, s.minAspect / camera.aspect);
     const tangent = Math.tan((s.fov * Math.PI) / 360) * ratio;
     const limit = Math.min(1.11, tangent);
     camera.fov = (360 / Math.PI) * Math.atan(limit);
-    camera.near = close ? 0.1 : 0.15;
+    camera.near = s.firstPerson
+      ? 0.038
+      : s.inside && close
+        ? 0.052
+        : close
+          ? 0.1
+          : 0.15;
     target.set(s.focus[0], s.focus[2], -s.focus[1]);
     desiredEye.set(s.eye[0], s.eye[2], -s.eye[1]);
     if (!precise)
@@ -131,16 +178,21 @@ export function world(canvas, assets, s0) {
         .sub(target)
         .multiplyScalar(tangent / limit)
         .add(target);
-    const view = [opt.mode, s.station, s.lost, s.scoped, s.tool].join("/");
+    const view = [opt.mode, s.lost, s.firstPerson, s.scoped, s.inside].join(
+      "/",
+    );
     const dt = Math.max(0, Math.min(0.5, s.time - last));
     const snap =
       view !== previousView ||
       precise ||
-      dt === 0 ||
+      s.time < last ||
       (opt.mode >= 3 && opt.mode <= 6);
-    const weight = snap ? 1 : 1 - Math.exp(-dt * (close ? 17 : 10));
+    const weight = snap
+      ? 1
+      : 1 - Math.exp(-(renderDt ?? dt) * (close ? 17 : 10));
     camera.position.lerp(desiredEye, weight);
-    if (!precise) camera.position.y = Math.max(1.75, camera.position.y);
+    if (!precise && !s.passage)
+      camera.position.y = Math.max(1.75, camera.position.y);
     focus.lerp(target, weight);
     camera.lookAt(focus);
     camera.updateProjectionMatrix();
@@ -184,7 +236,7 @@ export function world(canvas, assets, s0) {
       true,
     );
   }
-  return { update, forward, stationPoint };
+  return { update, forward, stationPoint, project };
 }
 function pixelRatio(q) {
   return Math.min(

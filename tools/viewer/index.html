@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <link rel="icon" href="data:," />
-    <title>바람의 군도 · 보리의 첫 항해 0.7</title>
+    <title>바람의 군도 · 보리의 첫 항해 1.0 · HTML 비교판</title>
     <style><!--style--></style>
   </head>
   <body>
@@ -105,7 +105,7 @@
             <svg><use id="skyIcon" href="#sun" /></svg><span id="clock">14:00</span
             ><svg class="tiny"><use href="#down" /></svg>
           </button>
-          <button id="camBtn" data-key="views" class="glass" title="카메라 선택 (C)" aria-expanded="false">
+          <button id="camBtn" data-key="views" class="glass" title="카메라 선택 (C) · 1인칭 (V)" aria-expanded="false">
             <svg><use href="#camera" /></svg><span id="viewName">갑판</span
             ><svg class="tiny"><use href="#down" /></svg>
           </button>
@@ -124,6 +124,54 @@
           <svg><use href="#waves" /></svg>조류 <span id="currentBearing"></span
           ><span id="currentSpeed"></span>
         </div>
+      </div>
+      <aside id="sailTrim" class="glass" aria-label="돛 방향과 바람" hidden>
+        <div class="rig-title"><strong id="windPoint"></strong><span id="load"></span></div>
+        <div class="row">
+          <svg viewBox="0 0 104 104" aria-label="위가 뱃머리, 파란 선은 권장 각도">
+            <circle cx="52" cy="52" r="47" stroke="#ffda9155"/>
+            <circle cx="52" cy="52" r="44" stroke="#ffda9166" stroke-dasharray="1 7.64" stroke-width="3"/>
+            <path d="M52 15 Q33 38 43 84 Q52 90 61 84 Q71 36 52 15Z" fill="#ffda911f" stroke="#ffda9188"/>
+            <path id="breeze" d="M44 9L52 22L60 9L52 12Z" fill="currentColor" stroke="none"/>
+            <path id="idealFore" class="ghost" d="M28 40H76"/>
+            <path id="idealMain" class="ghost" d="M22 63H82"/>
+            <path id="foreYard" d="M34 40H70"/>
+            <path id="mainYard" d="M27 63H77"/>
+            <path d="M52 36v8M52 59v8" stroke="#fff8df" stroke-width="2.5"/>
+          </svg>
+          <div class="yardLabels">
+            <div>앞돛 <b id="foreDeg"></b></div>
+            <div>큰돛 <b id="mainDeg"></b></div>
+            <div>권장 <b id="targetDeg"></b></div>
+          </div>
+        </div>
+        <div id="sailNote"></div>
+        <div class="rig-buttons">
+          <button data-key="Y" id="trimMode" title="자동 조절 전환"><kbd>Y</kbd><span></span></button>
+          <button data-key="K" id="mastSelect" title="조절할 돛 선택"><kbd>K</kbd><span></span></button>
+          <button data-key="J" id="reef" title="돛을 줄여 바람을 덜 받기"><kbd>J</kbd><span></span></button>
+          <button data-key="L" id="tack" title="뱃머리를 맞바람 너머로 돌리기"><kbd>L</kbd><span></span></button>
+        </div>
+      </aside>
+      <aside id="bilgeInfo" class="glass" aria-label="선창 침수" hidden>
+        <div class="rig-title"><strong id="hullWork"></strong><span id="pumping"></span></div>
+        <div class="row bilgeGauge"><div class="track"><div id="rising"></div></div><b id="depth"></b></div>
+        <button data-key="U"><kbd>U</kbd><span id="pumpName">물 빼기</span></button>
+      </aside>
+      <aside id="journal" class="glass" aria-label="항해 일지" hidden>
+        <div class="row journal-top">
+          <span id="chapter"></span>
+          <span id="provisions"></span>
+        </div>
+        <strong id="objective">비늘에 새겨진 지도</strong>
+        <button id="nextStep" data-key="I">
+          <kbd id="nextKey">I</kbd><span id="task"></span>
+        </button>
+      </aside>
+      <div id="floatHint" class="glass" hidden></div>
+      <div id="survey" class="glass" hidden>
+        <strong>세 번 울리는 바다</strong>
+        <div class="track"><div id="listen"></div></div>
       </div>
       <div id="markers"></div>
       <div id="goal" class="glass" hidden></div>
@@ -144,7 +192,7 @@
         <kbd>WASD</kbd> 이동　<kbd>Shift</kbd> 달리기　<kbd>Space</kbd> 점프
       </div>
       <div class="pad" id="pad"></div>
-      <div id="sideHint"><kbd>C</kbd> 시점 <kbd>B</kbd> 석양 <kbd>H</kbd> 화면</div>
+      <div id="sideHint"><kbd>V</kbd> 1인칭 <kbd>C</kbd> 시점 <kbd>H</kbd> 화면</div>
       <section id="weatherPanel" class="menu glass" hidden>
         <h3>날씨와 시각</h3>
         <div id="weather" class="row"></div>
@@ -158,7 +206,7 @@
             재생
           </button>
         </div>
-        <button id="lightning" data-key="L"></button>
+        <button id="lightning" data-key="motion"></button>
       </section>
       <section id="cameraPanel" class="menu glass" hidden>
         <h3>시점 선택</h3>
@@ -174,11 +222,10 @@
         hidden
       >
         <div class="book glass">
-          <div class="eyebrow">OCEAN ADVENTURE &nbsp; / &nbsp; 0.7</div>
+          <div class="eyebrow">OCEAN ADVENTURE &nbsp; / &nbsp; 1.0 · HTML</div>
           <h1>보리의 첫 항해</h1>
           <p>
-            아래에서 장치를 고르면 보리가 걸어갑니다. 직접 다가갔다면 장치 앞 60cm 안에서 이름을 확인하고
-            <kbd>E</kbd>로 잡거나 놓으세요.
+            <kbd>I</kbd> 낚시 · 입질이 오면 <kbd>Space</kbd>로 낚아채세요. 화면의 장치를 눌러 이동하거나 가까이서 <kbd>E</kbd>로 잡고 놓을 수 있습니다.
           </p>
           <div class="guide">
             <p>
@@ -191,8 +238,8 @@
             <p>
               <b>출항</b
               ><span
-                ><kbd>6</kbd> 돛 감개에서 <kbd>W / S</kbd>로 돛을 펼치거나 접습니다. <kbd>Space</kbd>로 끝까지
-                펼치거나 접습니다.</span
+                ><kbd>6</kbd> 돛줄에서 <kbd>W S</kbd> 돛 크기 · <kbd>A D</kbd> 각도 · <kbd>Y</kbd> 자동 조절 ·
+                <kbd>K</kbd> 앞돛과 큰돛 선택 · <kbd>J</kbd> 강풍에 돛 줄이기 · <kbd>L</kbd> 맞바람 넘기기.</span
               >
             </p>
             <p>
@@ -220,14 +267,14 @@
             <p>
               <b>파손</b
               ><span
-                ><kbd>V</kbd>로 선체를 살펴보고 <kbd>F</kbd>로 파손된 곳까지 가서 수리합니다. 침몰하면
+                ><kbd>O</kbd> 선창 출입 · <kbd>F</kbd> 구멍 막기 · <kbd>U</kbd> 배수. 침몰하면
                 <kbd>R</kbd>로 다시 출항합니다. 항해 중에는 1.25초간 누르세요.</span
               >
             </p>
             <p>
               <b>시점</b
               ><span
-                ><kbd>C</kbd> 시점 전환 · <kbd>B</kbd> 석양 · <kbd>0</kbd> 갑판 복귀 · <kbd>1–4</kbd> 날씨 ·
+                ><kbd>V</kbd> 1·3인칭 · <kbd>C</kbd> 시점 전환 · <kbd>B</kbd> 석양 · <kbd>0</kbd> 갑판 복귀 · <kbd>1–4</kbd> 날씨 ·
                 <kbd>N</kbd>으로 낮밤을 바꿉니다. 나침반 화살표는 바람이 부는 방향입니다.</span
               >
             </p>
@@ -246,7 +293,7 @@
         <div class="glass book">
           <div class="eyebrow">WINDWARD</div>
           <h1>배가 침몰했습니다</h1>
-          <p>보리는 구조되었습니다. 새 배와 함께 첫 정박지에서 다시 시작할 수 있습니다.</p>
+          <p>보리는 구조되었습니다. 일지와 보냉고는 남고 식량 두 끼를 싣고 다시 출발합니다.</p>
           <button id="retry" data-key="restart" class="primary">다시 출항 &nbsp; R</button>
         </div>
       </section>
